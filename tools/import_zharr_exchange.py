@@ -1,7 +1,7 @@
 """Pack the Zharr Exchange.
 
     py tools/gen_zharr_exchange.py     # writes the TSVs
-    py tools/import_zharr_exchange.py  # builds the pack (needs RPFM open)
+    py tools/import_zharr_exchange.py  # builds the pack (rpfm_server starts itself)
 
 The MCP plumbing comes from tools/rpfm_client.py, and the mandatory duplicate-combined-key scan
 that runs before anything is written is imported from import_house_ancillaries rather than

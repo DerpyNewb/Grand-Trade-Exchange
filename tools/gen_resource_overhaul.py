@@ -4,7 +4,7 @@
     py tools/gen_resource_overhaul.py --check      # build and verify, write nothing
     py tools/gen_resource_overhaul.py --selftest
     py tools/gen_resource_overhaul.py --audit      # what each building makes, by its in-game name
-    py tools/gen_resource_overhaul.py --pack       # RPFM open: build Modpacks/derpy_resource_overhaul.pack
+    py tools/gen_resource_overhaul.py --pack       # through rpfm_server: build Modpacks/derpy_resource_overhaul.pack
                                                 # and one derpy_resource_overhaul_<map>.pack per SUBMODS
                                                 # (DB tables inside keep FRAG, derpy_more_resources)
 
@@ -24,7 +24,7 @@ Dwarf taverns make Beer, High Elf industry makes Trinkets, both at 6/8/12 per le
 by a lore condition on the building's region - see the comment above GOODS. New map deposits
 would need a startpos; see the doc.
 
-Packing needs RPFM open (--pack); it packs the TSVs on DISK, so write them first.
+Packing (--pack) goes through rpfm_server, which starts itself; it packs the TSVs on DISK, so write them first.
 """
 import collections, functools, io, json, math, os, re, shutil, sys
 
@@ -170,7 +170,8 @@ GOODS = {
              "Averland's herds and the Druchii's Dark Steeds, bred for war.",
         sources=[("stables", ANY(ALL(CLIM("climate_temperate", "climate_savannah", "climate_desert"),
                                      AREA("bretonnia", "kislev", "araby")), ORIGIN("hef", "emp"))),
-                 ("darksteeds", ORIGIN("def"))]),
+                 ("darksteeds", ORIGIN("def")),
+                 ("corral", ORIGIN("cth", "chs"))]),   # 2026-11-20: Cathay's and the Chaos tribes' own herds
     "pipeweed": dict(
         unit="bundle", price=14.0, name="Pipeweed", scale=2.0,
         desc="Halfling leaf from the Moot, smoked in every tavern from Altdorf to Marienburg.",
@@ -241,7 +242,8 @@ GOODS = {
              "know the secret.",
         sources=[(("mine", "res_rom_lead"), ORIGIN("dwf", "emp", "chd", "cth")),
                  ("settlement", REG("nuln")),
-                 ("engineer", ORIGIN("dwf"))]),
+                 ("engineer", ORIGIN("dwf")),
+                 ("powder", ORIGIN("cth"))]),   # 2026-11-20: Cathay's gunpowder, in its own lands
     "ithilmar": dict(
         unit="ingot", price=20.0, name="Ithilmar", scale=0.5,
         desc="The light, bright metal of the elves, found only in the rock of Ulthuan.",
@@ -332,13 +334,13 @@ GOODS.update({
         sources=[]),
     "leather": dict(unit="bundle", price=12.0, name="Leather",
         desc="Cured hides for boots, harness, armour straps and stretcher slings.",
-        sources=[("hunt", None), (PASTURES, None)]),
+        sources=[("hunt", None), (PASTURES, None), ("pens", None), ("warband", None)]),   # pens, warband: 2026-11-20
     "cloth": dict(unit="derpy_bolts", price=12.0, name="Cloth",
         desc="Plain woven cloth for tents, work clothes and clean dressings. A necessity rather than a courtly luxury.",
         sources=[("craft", None)]),
     "tools": dict(unit="derpy_crates", price=14.0, name="Tools",
         desc="Hammers, tongs, chisels and saws. Every work gang needs them; every campaign wears them out.",
-        sources=[("forge", None)]),
+        sources=[("forge", None), ("toolbox", None)]),   # toolbox: 2026-11-20
 })
 
 
@@ -370,7 +372,7 @@ CA_GOODS = {
     "timber": dict(res="res_rom_timber", effect="wh_main_effect_region_resource_timber_production",
                    sources=[(("mine", "res_rom_timber"), None)]),
     "animals": dict(res="res_animals", effect="wh_main_effect_region_resource_animals_production",
-                    sources=[(("mine", "res_animals"), None)]),
+                    sources=[(("mine", "res_animals"), None), ("pens", None)]),   # pens: 2026-11-20
 }
 
 
@@ -546,7 +548,24 @@ def provision_bundles():
             ("derpy_mr_army_starved", "growth.png", "Empty provision wagons",
              "Three or more missed meals. A full meal clears these penalties.",
              [("wh_main_effect_force_all_campaign_movement_range", "force_to_force_own", -10),
-              ("wh_main_effect_force_all_campaign_replenishment_rate", "force_to_force_own", -10)])]
+              ("wh_main_effect_force_all_campaign_replenishment_rate", "force_to_force_own", -10)]),
+            # HUNGER WEAKENS ARMIES (MCT hunger_men, 2026-11-17): flows.lua F.hunger_losses takes the strength, so
+            # these carry no effect and only name the state. One paragraph each: the engine reads the loc as it is.
+            ("derpy_mr_army_short", "growth.png", "Short rations",
+             "This army has missed two meals in a row. Its units lose 5% of their strength each turn until it eats "
+             "a full meal.", []),
+            ("derpy_mr_army_starving", "growth.png", "Starving",
+             "This army has missed three or more meals in a row. Its units lose 10% of their strength each turn and "
+             "regain none. After five missed meals, one unit deserts each turn. A full meal ends this.", [])]
+
+
+def fed_bundles():
+    """WELL FED (2026-11-17): an army that missed no meal and still carries five turns after eating (flows.lua
+    F.provisions_turn). A bonus, so it stays out of provision_bundles(), whose rows check_bundles reads as penalties."""
+    return [("derpy_mr_army_well_fed", "replenishment.png", "Well fed",
+             "This army has missed no meals and still carries at least five turns of provisions.",
+             [("wh_main_effect_force_stat_leadership", "force_to_force_own", 4),
+              ("wh_main_effect_force_all_campaign_replenishment_rate", "force_to_force_own", 5)])]
 
 
 def supply_bundles():
@@ -925,8 +944,10 @@ WORK_UPGRADES = (
      [("wh_main_effect_province_growth_events", "region_to_province_own_unseen", 20)], "Growth +20"),
     ("feathers", "Eyrie", "recruitment cost -15% in the province", "mount.png",
      [("wh_main_effect_force_all_campaign_recruitment_cost_all", "region_to_province_own", -15)], "Recruitment cost -15%"),
-    ("wyvern_scales", "Wyvern Roost", "upkeep -5% for your armies here", "variable_upkeep.png",
-     [("wh_main_effect_force_all_campaign_upkeep", "region_to_force_own", -5)], "Army upkeep -5%"),
+    # two effects near 10, as Gromril Gate: -5% upkeep alone was the weakest upgrade (faction flavour design 2026-11-11)
+    ("wyvern_scales", "Wyvern Roost", "upkeep -10% and melee attack +10 for your armies here", "variable_upkeep.png",
+     [("wh_main_effect_force_all_campaign_upkeep", "region_to_force_own", -10),
+      ("wh_main_effect_force_stat_melee_attack", "region_to_force_own", 10)], "Upkeep and melee attack"),
 )
 WORK_CATEGORY_WORD = {"armour": "Armour", "weapon": "Weapon", "talisman": "Talisman",
                       "enchanted_item": "Enchanted item", "arcane_item": "Arcane item", "general": "Banner"}
@@ -954,7 +975,7 @@ WORK_RECIPES = (
     ("conv_armaments", "convert", ("chd",), [("coal", 20), ("brimstone", 20), ("iron", 20)], "Armaments",
      "30 Armaments", "Makes 30 Armaments from your stores once a turn",
      {"pool": "wh3_dlc23_chd_armaments", "amount": 30}),
-    ("conv_food", "convert", ("skv",), [("grain", 30), ("salted_fish", 30)], "Food", "4 Food",
+    ("conv_food", "convert", ("skv",), [("grain", 10), ("salted_fish", 10)], "Food", "4 Food",
      "Makes 4 Food from your stores once a turn", {"pool": "skaven_food", "amount": 4}),
     ("conv_oathgold", "convert", ("dwf",), [("gold_idols", 30), ("silver", 30)], "Oathgold", "30 Oathgold",
      "Makes 30 Oathgold from your stores once a turn", {"pool": "dwf_oathgold", "amount": 30}),
@@ -1212,6 +1233,13 @@ def check_recipes(ws):
         if w["kind"] == "convert":
             p = pools.get(w["pool"])
             assert p and p["scope"] == "FACTION" and w["amount"] > 0, "%s: pool %s is no FACTION pool" % (w["key"], w["pool"])
+            # the same price both ways: a recipe buys the currency at the rate a recruitment shortfall charges it
+            for race in w["races"]:
+                c = U.CURRENCY.get(race)
+                if c:
+                    n = sum(k for _s, k in w["goods"])
+                    assert n == c["per"] * w["amount"], "%s: %d goods for %d, the shortfall takes %d a unit" % (
+                        w["key"], n, w["amount"], c["per"])
         if w["kind"] in ("army", "lasting", "trait"):
             assert w.get("fx") or w.get("rank"), "%s gives nothing" % w["key"]
         for e, sc, v in w.get("fx", ()):
@@ -1719,11 +1747,13 @@ def n_loc():
             + 2 * len(SUPPLY) + 2 + len(MINT_FX) + 2 + 2 * len(store_stems())   # Exports held; the hidden markers
             + 2 * len(WORK_UPGRADES) + 2 * sum(1 for w in WORK_ITEMS if not w[3])
             + 2   # Recruits
-            + 2 * (len(provision_bundles()) + len(supply_bundles())) + 3 + 3 + 2 * len(recipe_bundles()) + 3 * sum(1 for w in works() if w["kind"] == "trait") + 2)   # recipes; 3 + 3: the army food and road loss messages
+            + 2 * (len(provision_bundles()) + len(fed_bundles()) + len(supply_bundles())) + 5 + 3 + 5 + 2 * len(recipe_bundles()) + 3 * sum(1 for w in works() if w["kind"] == "trait") + 2)   # recipes; 5 + 3 + 5: the army food, road loss and supply cart road messages
 
 # Owners with no living people to make or eat a good: daemons, the dead, and beasts with no towns
-# to sell in. Matched on the CHAIN key, so a special variant for one of them goes too.
-EXCLUDE = re.compile(r"(^|_)(dae|kho|nur|sla|tze|tmb|nag|bst|beastmen|BEASTMEN)(_|$)")
+# to sell in. Matched on the CHAIN key, so a special variant for one of them goes too. Not Norsca's god altars
+# (wh3_dlc27_settlement_nor_chaos_altar_kho and their buildings): Norsca's own, dedicated to a god (final review
+# 2026-11-11; gen_mr_ui.check_races asserts no chain named for a race that keeps stores is dropped).
+EXCLUDE = re.compile(r"(?<!chaos_altar)(^|_)(dae|kho|nur|sla|tze|tmb|nag|bst|beastmen|BEASTMEN)(_|$)")
 # Chains that stand in a port or deposit slot but are not a harbour or a mine, by their own names:
 # the Chaos Dwarf river sluice and irrigation qanat, Nakai's port temples; and the `_military`
 # smithies on an iron deposit (Arsenal, Black Orc Forge, Master Swordsmith's Forge), which CA
@@ -1735,7 +1765,8 @@ SETTLE_SKIP = re.compile(r"ruin|prologue|dummy|endgame|horde")
 TABLES = {"provisioning": [8, 12, 16, 20, 24], "port": [6, 8, 12], "mine": [6, 8, 12], "settlement": [4, 6, 8, 10, 12],
           **{k: [6, 8, 12] for k in ("farm", "hunt", "teahouse", "inn", "craft", "forge", "dig",
                                      "stables", "eyrie", "vineyard", "deep", "toolmaker", "engineer",
-                                     "furstash", "coppermine", "darksteeds")}}
+                                     "furstash", "coppermine", "darksteeds",
+                                     "pens", "toolbox", "corral", "powder", "warband")}}
 
 # The economy buildings of each kind, by culture - the "green" buildings. Listed rather than
 # matched, because the naming is per DLC (Cathay's growth/income yin and yang, the Chaos Dwarf
@@ -1778,6 +1809,21 @@ KIND_CHAINS = {
     "furstash": ["wh3_main_chs_slaves"],            # Fur Stash: "Mutant pelts ... do not come cheap"
     "coppermine": ["wh2_main_special_copper_mountain_skv"],   # "exploit its massive copper ore deposits"
     "darksteeds": ["wh2_main_def_riders"],          # Plateau of Dark Steeds: Naggaroth's horses
+    # RACES THAT MADE NONE OF THEIR TROOPS' GOODS (author, 2026-11-20, from Workshop reports of armies that never
+    # replenished; docs/TRADE_RESOURCES.md section 78 has the count). Greenskins could make no war good, mount or
+    # building good in any of their own regions, Cathay and the Warriors of Chaos almost none. Each by CA's own name.
+    # The beast pens: the Wolf Den (Boar Sty from level 2, Skarsnik's own too), the Savage Orcs' Boar Sty, Squig Cages,
+    # Gloomy Hollowz (the spiders), and the Warriors of Chaos' Manticore Den: beasts, and the hides off them
+    "pens": ["wh_main_GREENSKIN_boars", "wh_dlc06_GREENSKIN_boars_skarsnik", "wh_main_SAVAGEORC_boars",
+             "wh_dlc06_GREENSKIN_squigs", "wh_main_GREENSKIN_forest_beasts", "wh3_dlc20_woc_dark_fortress_large_monsters"],
+    "toolbox": ["wh_main_GREENSKIN_workshop"],      # Goblin Toolbox
+    # Cathay's Corral (its horse cavalry) and the Warriors of Chaos' Horse Barn (the Chaos Knights' steeds)
+    "corral": ["wh3_main_cth_cavalry", "wh3_dlc20_woc_dark_fortress_knights"],
+    # Cathay's Nan-Gau Forge (Iron Hail gunners) and Alchemist Tower (rockets and cannon): Cathay's own gunpowder
+    "powder": ["wh3_main_cth_gunners", "wh3_main_cth_artillery"],
+    # the Warriors of Chaos' Warband Camp (a Chaos Altar's) and Tribal Garrison (a Dark Fortress's): the northern
+    # tribes' hides
+    "warband": ["wh3_dlc20_woc_chaos_altar_garrison", "wh3_dlc20_woc_dark_fortress_marauder"],
 }   # (the Barley Field's grain is an ORIGIN("dwf") branch of grain's farm rule)
 FOREIGN_KINDS = {"deep": "wh3_main_set_dwarf_foreign_economy"}   # kind -> the foreign-slot set it lives in
 # A chain's race, from the tag in its key - CA's culture variants leave 80 settlement chains
@@ -2524,7 +2570,7 @@ def _bundles(add, loc):
     # THE NAMED RECIPES' BUNDLES (workshop expansion spec section 4): an army work's force bundle on
     # CA's force donor, a lasting work's faction bundle on the order donor
     force, = [r for r in db("effect_bundles_tables")[1] if r["key"] == FORCE_DONOR]
-    for key, icon_, title, desc, fx in provision_bundles() + supply_bundles():
+    for key, icon_, title, desc, fx in provision_bundles() + fed_bundles() + supply_bundles():
         add("effect_bundles_tables", dict(force, key=key, localised_title=title,
             localised_description=desc, ui_icon=icon_))
         for e, scope, v in fx:
@@ -2536,11 +2582,25 @@ def _bundles(add, loc):
     loc += [("event_feed_strings_text_derpy_mr_army_food_title", "Provision wagons running dry"),
             ("event_feed_strings_text_derpy_mr_army_food_primary", "An army has missed its meal."),
             ("event_feed_strings_text_derpy_mr_army_food_secondary",
-             "Open Resource Vault > Spending to check army provisions. Refill from your own unsieged local settlement above Keep. Repeated shortages reduce movement and replenishment.")]
+             "Open Resource Vault > Spending to check army provisions. Refill from your own unsieged local settlement above Keep. Repeated shortages reduce movement and replenishment."),
+            # HUNGER WEAKENS ARMIES (flows.lua F.provisions_turn picks these with the switch on, or when a unit deserts)
+            ("event_feed_strings_text_derpy_mr_army_food_primary_desert", "Hungry soldiers have deserted an army."),
+            ("event_feed_strings_text_derpy_mr_army_food_secondary_hard",
+             "Open Resource Vault > Spending to check army provisions. Refill from your own unsieged local settlement above Keep. After two missed meals the army's units lose strength each turn. After five, units desert.")]
     # BANDITS (Part D): a computer's convoy bound for a player lost goods on the road (flows.lua F.road_settle)
     loc += [("event_feed_strings_text_derpy_mr_road_loss_title", "Cargo robbed on the road"),
             ("event_feed_strings_text_derpy_mr_road_loss_primary", "Bandits took part of a cargo bound for you."),
             ("event_feed_strings_text_derpy_mr_road_loss_secondary", "Open Resource Vault > Trade to see what arrived.")]
+    # ...and a player's own supply cart, which meets its encounters with no dilemma (flows.lua cart_told)
+    loc += [("event_feed_strings_text_derpy_mr_road_cart_title", "Trouble on a supply road"),
+            ("event_feed_strings_text_derpy_mr_road_cart_ambush_primary",
+             "Bandits robbed a supply cart on its way to your army. Half of its food was lost."),
+            ("event_feed_strings_text_derpy_mr_road_cart_highwaymen_primary",
+             "Highwaymen stopped a supply cart on its way to your army. It paid a fifth of its value in gold to pass."),
+            ("event_feed_strings_text_derpy_mr_road_cart_washout_primary",
+             "A washed-out road held up a supply cart on its way to your army. It will arrive a turn late."),
+            ("event_feed_strings_text_derpy_mr_road_cart_secondary",
+             "Open Resource Vault > Spending to check army provisions. Road guards on the Trade tab make trouble half as likely.")]
     for target, key, icon_, fx in recipe_bundles():
         w = next(x for x in works() if x.get("bundle") == key)
         said = w["detail"] if w["kind"] == "lasting" else w["gives"]   # a lasting work's detail says Permanent
@@ -2574,7 +2634,7 @@ def all_bundles():
            [("faction", k, i, fx) for _o, _u, k, i, _t, _w, fx in ORDERS] + \
            [("faction", HOLD[0], HOLD[1], [])] + \
            [("faction", k, i, fx) for k, i, _t, _d, fx in edict_bundles()] + \
-           [("force", k, i, fx) for k, i, _t, _d, fx in provision_bundles() + supply_bundles()] + \
+           [("force", k, i, fx) for k, i, _t, _d, fx in provision_bundles() + fed_bundles() + supply_bundles()] + \
            recipe_bundles()   # its effects are the script's (HOLD)
 
 
@@ -3734,7 +3794,7 @@ def check_submod_reach(name):
     ca_areas = {a for g in _signals().values() for a in g["areas"]}
     # Common staples are intentionally ungated; origin still discriminates specialized goods.
     plain = {good for good in list(GOODS) + list(CA_GOODS)
-             if good not in {"grain", "salted_meat", "leather", "cloth", "tools"} and not any(c is not None and ("climate_" in render(c) or "IsOriginatingSubculture" in render(c))
+             if good not in {"grain", "salted_meat", "leather", "cloth", "tools", "animals"} and not any(c is not None and ("climate_" in render(c) or "IsOriginatingSubculture" in render(c))
                         for _p, c in good_spec(good)["sources"])}
     bad = ["%s: %s in all %d regions" % (a, good, n)
            for a, (n, goods) in submod_reach(name).items() if n >= 10 and a not in ca_areas
@@ -4052,6 +4112,9 @@ def selftest():
             (lambda: first("convert").update(goods=[("gromril", 20), ("coal", 20)]), "no common store good"),
             (lambda: first("convert").update(races=("tmb",)), "keeps no stores"),
             (lambda: first("convert").update(pool="wh3_main_ogr_meat"), "no FACTION pool"),
+            # a currency recipe at its race's recruitment-shortfall rate (faction flavour design 2026-11-11, section 6)
+            (lambda: next(x for x in WORKS if x["key"] == "conv_food").update(goods=[("grain", 30), ("salted_fish", 30)]),
+             "the shortfall takes 5 a unit"),
             (lambda: first("lasting").update(fx=[("wh_main_effect_force_all_campaign_upkeep", "faction_to_force_own", 10)]),
              "is a penalty"),
             (lambda: first("army").update(fx=[], rank=None), "gives nothing"),

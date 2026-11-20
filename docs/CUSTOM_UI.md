@@ -118,6 +118,13 @@ DH07xxxx  derpy_hub_mr        } the hub copy and plate for Resource Overhaul (20
 DH08xxxx  derpy_hub_plate_mr  }
 DH09xxxx  derpy_hub_lb        } the left bar submod's hub copy and plate (2026-10-11)
 DH10xxxx  derpy_hub_plate_lb  }
+DH11xxxx  derpy_hub_dr        } the Director's hub copy and plate (2026-11-15)
+DH12xxxx  derpy_hub_plate_dr  }
+DR01xxxx  derpy_director_panel    } the Director's World Chronicle (claimed 2026-11-15)
+DR02xxxx  derpy_director_list     }
+DR03xxxx  derpy_director_line     }
+DR04xxxx  derpy_director_button   }
+DR05xxxx  derpy_director_rule     }  the line between two turns (2026-11-15)
 MR01xxxx  derpy_mr_stores_panel   } Resource Overhaul's Stores panel (claimed 2026-10-02)
 MR02xxxx  derpy_mr_stores_row     }
 MR03xxxx  derpy_mr_stores_button  }
@@ -607,6 +614,14 @@ in one look, after two rounds of guessing from filenames had produced the wrong 
 - Set the string from Lua with `SetStateText`. Do not build a padded single-line header: the
   font is proportional, so spaces never line up with the columns below. Use **one label per
   column** and keep its x in step with the row's.
+- **`font_m_colour` did not colour a runtime-created text cell** (measured 2026-11-15, the
+  Director's World Chronicle). Its labels (`header_14`, `#FFD37A`) and description lines
+  (`body_12`, `#C8B48C`), created with `CreateComponent` and filled with `SetText`, drew at
+  (252, 245, 213), the cream every other cell had. In the same panel, `[[col:yellow]]` markup drew
+  yellow. Whether the font category or `SetText` overrides the attribute is not known. Colour
+  through markup with a name from `db/ui_colours_tables` (CA's own faded body text is
+  `ui_font_faded_grey_beige`, `A99F89`), and leave the cells at one cream, or the offline preview
+  draws colours the game does not. The Director's generator checks each markup name against the table.
 - A text offset larger than the box draws the text *outside* it: the first header carried
   `textyoffset="44.00,0.00"` in a 22px box, so it drew below itself behind row 1 and was
   invisible on screen. Vertical centring replaces every hand-tuned y nudge.

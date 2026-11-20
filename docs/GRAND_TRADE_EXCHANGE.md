@@ -2588,7 +2588,7 @@ py tools\gen_zharr_exchange.py              # write the TSVs, no RPFM needed
 py tools\gen_zharr_exchange.py --check      # build and check against vanilla, write nothing
 py tools\gen_zharr_exchange.py --selftest   # 77 checks; also rewrites the MCT file and production map
 py tools\gen_exchange_ui.py --selftest      # the three .twui.xml
-py tools\import_zharr_exchange.py           # build the pack (needs RPFM open)
+py tools\import_zharr_exchange.py           # build the pack (rpfm_server starts itself)
 ```
 
 | Tool | Does |
@@ -2684,8 +2684,9 @@ under test is missing.
   takes the whole panel down, and for the introduction that is the first opening of every
   campaign. The header-coverage check now reads `EX.panel_layout`'s own branches instead.
 
-**RPFM only:** the MCP server exists only while RPFM is open. Every new session must call
-`set_game_selected(game_name="warhammer_3", rebuild_dependencies=false)`.
+**RPFM only:** `tools/rpfm_client.py` starts `rpfm_server` headless if RPFM is closed. Since RPFM 5.3 the session is
+shared: check `session_status`, and call `set_game(game="warhammer_3")` only if the schema is
+not loaded. `import_zharr_exchange.py` does this through `tools/rpfm_client.py`.
 
 ---
 
