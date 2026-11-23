@@ -5,7 +5,7 @@ Traced end to end while building the Zharr Exchange panel, 2026-09-04/05. Every 
 caught each one is named. It covers shipping **your own** panel, as opposed to re-laying
 out one of CA's.
 
-The build is `tools/gen_exchange_ui.py` (three `.twui.xml` files) plus
+The build is `tools/gen_exchange_ui.py` (seven `.twui.xml` files) plus
 `Modding Files/pack/script/campaign/mod/zzz_derpy_chd_exchange.lua` (creation, layout, text,
 clicks). Read those two together with this.
 
@@ -74,7 +74,9 @@ local panel = find_uicomponent(core:get_ui_root(), "derpy_chd_exchange_panel")
 The path passed to `CreateComponent` has **no `.twui.xml` suffix**. The component id it creates
 is the first argument, not anything inside the file.
 
-The Exchange ships three files, and the split is the pattern:
+The Exchange's first three files show the pattern. It ships seven now: these three, the
+scrolling list and its empty row ("Scrolling lists" below), and Large copies of the panel and
+the row.
 
 | File | Created into | Why separate |
 |---|---|---|
@@ -96,7 +98,8 @@ collides with another file's, or one that appears in `<components>` with no matc
 
 The Exchange's sparkline alone is 12 bar components per row. Hand-writing that is how you get a
 collision, so `gen_exchange_ui.py` assigns them from a counter and its `selftest()` asserts
-every GUID is unique across all three files and appears at least twice in the emitted XML
+every GUID is unique across the files it emits itself (six of the seven; the list comes from the
+Guilds' emitter) and appears at least twice in the emitted XML
 (once in each section). Reserve a prefix per file so nothing you ship can collide:
 
 ```
@@ -105,7 +108,12 @@ DE15xxxx  RETIRED (was derpy_chd_ex_delta) - do not reuse
 DE16xxxx  derpy_chd_exchange_panel
 DE17xxxx  derpy_chd_exchange_row
 DE18xxxx  derpy_chd_exchange_button
-GG21xxxx  derpy_gg_panel / _card / _row   (The Great Guilds, claimed 2026-09-10)
+DE1Axxxx  derpy_chd_ex_list               } the Exchange's scrolling list and its empty row
+DE1Bxxxx  derpy_chd_ex_sp                 }
+DE1Cxxxx  derpy_chd_exchange_panel_large  } the panel and row at MCT's Large size
+DE1Dxxxx  derpy_chd_exchange_row_large    }
+GG21xxxx  every Great Guilds file at Medium: derpy_gg_panel / _card / _row / _frow / _list /
+          _opener and the per-race copies   (The Great Guilds, claimed 2026-09-10)
 GG22xxxx  the Great Guilds files at Small (*_sm)   (claimed 2026-10-08)
 GG23xxxx  the Great Guilds files at Large (*_lg)   (claimed 2026-10-08)
 DH01xxxx  derpy_hub_ic   } the Derpy HUD hub, one copy per mod (claimed 2026-10-01)
@@ -131,6 +139,18 @@ MR03xxxx  derpy_mr_stores_button  }
 MR04xxxx  derpy_mr_stores_list    }
 MR05xxxx  derpy_mr_stores_sp      }
 MR06xxxx  derpy_mr_stores_bar     } the Stores panel's history-chart bar (claimed 2026-10-02)
+MR07xxxx  derpy_mr_stores_mapdot   } the Stores panel's Map tab: a settlement,
+MR08xxxx  derpy_mr_stores_mapcart  } a convoy,
+MR10xxxx  derpy_mr_stores_maplabel } a province capital's name
+MR11xxxx  derpy_mr_stores_mapart   } and CA's minimap under it
+MR90xxxx-MR9Fxxxx  derpy_mr_stores_mappath_0 to _15, one per trade-road colour
+MR12xxxx  derpy_mr_stores_card     the Spending tab's escort card
+MSnnxxxx / MLnnxxxx  every MRnn file at Small / Large (gen_mr_ui._emit swaps R for S or L)
+IC30xxxx-IC61xxxx  the Iron Court, one prefix per file: GUID_PREFIXES in tools/gen_ic_ui.py.
+          IC45 and IC46 are RETIRED (the old party map's) - do not reuse
+D7A0xxxx  derpy_tp hud.twui.xml          } Third-Person Battles (tools/gen_third_person_hud.py):
+D7B1xxxx-D7B9xxxx  derpy_tp bar_1 to _9  } the HUD, the unit bars (one per lift height)
+D7C0xxxx  derpy_tp man_bar.twui.xml      } and the bar over one man
 ```
 
 ## The file skeleton
@@ -281,6 +301,11 @@ Measured across all 824 panels in `ui3.pack`:
 | of those, named `listview` outright | 144 |
 | panels referencing `template_id="Listview"` | 145 |
 | panels referencing `template_id="listview"` by path | 1 |
+
+Re-counted 2026-11-23 on patch 9.0.5's `ui3.pack` (907 panels): 372 components parent a
+`list_clip`, 164 of them named `listview`. No panel references `template_id="Listview"` any
+more, and 2 reference `template_id="listview"`. 166 panels carry `callback_id="Listview"`
+themselves. `ui/templates/listview.twui.xml` is still there and still carries the callback.
 
 Name the container `listview` as well as giving it the callback. The engine binds the four
 inner parts by name, and there is no reason to find out the hard way whether it binds this one
@@ -857,8 +882,9 @@ components are named `<row>_<key>`.
 
 Anything that changes game state must be multiplayer-safe: route it through
 `CampaignUI.TriggerCampaignScriptEvent(faction_cqi, trigger_string)` and do the work in the
-`UITrigger` handler. (The Exchange is single-player-shaped and calls `cm:` directly; a mod meant
-for MP cannot.)
+`UITrigger` handler. The Exchange has done this since 2026-09-09: every click that changes the
+game goes through `EX.mp_send`, which in single player calls the operation directly. That route
+has never been run on two machines.
 
 ## Reaching a CA panel from your own
 
@@ -882,6 +908,10 @@ for i = 0, list:ChildCount() - 1 do
     if rk and string.sub(rk, 1, string.len(EX.PREFIX)) == EX.PREFIX then e:SetVisible(false) end
 end
 ```
+
+The Exchange dropped its trade rituals on 2026-09-05, and `EX.hide_cards` and this listener
+went with them. The author's commission panel, in another mod, still reaches
+`context_rituals_list` this way.
 
 `[[wh3-panelopened-fires-for-every-panel]]`
 
@@ -994,13 +1024,14 @@ of the centre itself. The Guilds and Exchange buttons did this briefly on 2026-0
 player had it reverted: they want the buttons BESIDE the bar and accept that they move
 with it. Ask before moving an opener off the top row.
 
-**With two or more of the four openers installed, a hub takes over (2026-10-01).** One 48px
+**With two or more of the openers installed, a hub takes over (2026-10-01).** There were four
+openers until the Director's World Chronicle made five on 2026-11-15. One 48px
 hub button sits in the Exchange's old slot, and hovering it shows the mods' own buttons in a
 COLUMN under it on a plate, unfolding out of the hub over 125ms and folding back into it when the mouse has been gone for one 100ms poll. **The plate is baked, not referenced:** drawn straight from CA's 256px `panel_stack`, the nine-slice squeezed the top and bottom frame 8:1 into a 76px box and both edges blurred in game. `tools/sync_derpy_hub.py` joins the file's edges down to 76x128 as `ui/derpy_hub/plate.png` (each pack ships the same bytes), so nothing is scaled across. The plate is interactive, so the gaps between buttons count as hovered, and it is `Adopt`ed in front of the hub and buttons in the root's child list so it draws behind them. **Hover is
 polled, not heard:** version 1 opened on `ComponentMouseOn`/`MouseOff` and in game the column
 only ever opened on a click (2026-10-01). Version 2 asks `IsMouseOverChildren()` every 100ms,
 on the hub and on the open column's buttons, and counts a hidden one as not hovered. The hub is `Modding Files/source/derpy_hub/derpy_hud_hub.lua`, copied into
-each pack as `derpy_hub_<ic|gg|ex|mr|lb>.lua` by `tools/sync_derpy_hub.py`, and the copy with
+each pack as `derpy_hub_<ic|gg|ex|mr|lb|dr>.lua` by `tools/sync_derpy_hub.py`, and the copy with
 the highest `HUB_VERSION` serves all of them. Each mod appends `{key, button, order, label, live,
 wants}` to `DERPY_HUB_QUEUE` and has ONE guard: while `DERPY_HUB.manages(key)` is true it
 neither moves nor shows its button. The hub's poll only ever HIDES column buttons, because

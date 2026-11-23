@@ -9,14 +9,14 @@ This is the **reference for what shipped**.
 | | |
 |---|---|
 | Pack | `Modding Files/Modpacks/derpy_zharr_exchange.pack` |
-| Size / md5 | 1,733,633 B / `c58588eb` (2026-09-30: contracts, the index, bonds and loans, the logic-sweep fixes, who caused a trade disruption with the located bulletin, the 09-30 fault fixes, the Houses/Deals sub-tabs, the index opening on load, No gold on the index and house Buy, and themed funds on the Funds tab with the listed fund in yellow, member counts and a Listing footer - §12, §11.1, §17, §18; deployed to the Workshop folder and the restore overlay, byte-verified; **uploaded to Steam 2026-09-30 23:48**, manifest 7189675962742021229) |
+| Size / md5 | 1,733,633 B / `c58588eb` (2026-09-30: contracts, the index, bonds and loans, the logic-sweep fixes, who caused a trade disruption with the located bulletin, the 09-30 fault fixes, the Houses/Deals sub-tabs, the index opening on load, No gold on the index and house Buy, and themed funds on the Funds tab with the listed fund in yellow, member counts and a Listing footer - §12, §11.1, §17, §18; deployed to the Workshop folder and the restore overlay, byte-verified; **uploaded to Steam 2026-09-30 23:48**, manifest 7189675962742021229). Uploaded several times since: the 2026-10-21 essential-goods build `0865835e` went up the same day as `7DA8DCED` with the multiplayer fixes. **Current build: 3,506,239 B / `66a28adf`, uploaded 2026-10-29** (manifest 8990950793593854721, the hub v7 copy); the Modpacks and Workshop-folder copies match |
 | Rows | 681 DB across 10 tables, plus 1,776 loc = 2,457 (2026-09-30). `--check` on 2026-10-21: 1,747 DB across the same 10 tables, plus 6,142 loc, almost all of the growth being the 41 Resource Overhaul goods' rows |
-| Runtime | `script/campaign/mod/zzz_derpy_chd_exchange.lua`, 14,861 lines and 505 `function EX.*` definitions on 2026-10-21 (earlier 15,169 lines, 488 `EX.*` functions, 855 `EX.*` names in all, every one read: `check_no_orphans`) |
+| Runtime | `script/campaign/mod/zzz_derpy_chd_exchange.lua`, 14,880 lines and 505 `function EX.*` definitions in the build uploaded 2026-10-29 (earlier 15,169 lines, 488 `EX.*` functions, 855 `EX.*` names in all, every one read: `check_no_orphans`) |
 | Races | 8 covered, of the game's 28 cultures (27 vanilla since game update 9.0 added Nagash's Undead Legions, plus the Southern Realms) |
 | Workshop | *Derpy's Grand Trade Exchange*, item 3798516851. In game it is still the Zharr Exchange |
 | Hard dependency | none |
 | Multiplayer | supported since 2026-09-09, **never run on two machines** (§18) |
-| Soft dependencies | MCT (settings), Cataph's Southern Realms (the eighth board; the base game covers the other seven) |
+| Soft dependencies | MCT (settings), Cataph's Southern Realms (the eighth board; the base game covers the other seven), Derpy's Resource Overhaul (its 41 goods join the market when it is installed, §19) |
 
 ---
 
@@ -42,7 +42,7 @@ you can trade against every turn.
 5. **Pay the patron's tithe** when it is demanded, or refuse and take the wrath.
 6. **Take a deal.** Each turn a few factions outside the guild post a one-turn offer - to buy
    over the market or to sell under it (§12, "The Deals page").
-7. **Leave a standing order** on Trade's third page - buy when a good falls to your price,
+7. **Leave a standing order** in Trade's Orders section - buy when a good falls to your price,
    sell when it rises to it. Twelve can wait at once.
 
 And one thing that happens to you whether you trade or not: the price of what your own regions
@@ -57,23 +57,23 @@ houses' campaign AI is told how your holdings should make it feel about you (§7
 
 ## 2. What ships
 
-Seventeen files in the pack.
+Twenty-five files in the pack (the build uploaded 2026-10-29), not counting RPFM's own `.rpfm_reserved` files.
 
-**Ten DB tables plus loc** (`derpy_chd_zharr_exchange` fragment in each):
+**Ten DB tables plus loc** (`derpy_chd_zharr_exchange` fragment in each). The counts are `--check`'s on 2026-10-21: every good gets its rows whether Resource Overhaul is installed or not, so 58 goods here means the vanilla 17 plus Resource Overhaul's 41 (§19):
 
 | Table | Rows | What it carries |
 |---|---:|---|
-| `pooled_resources` | 17 | `derpy_chd_ex_hold_<good>`: where a position is held |
-| `pooled_resource_factor_junctions` | 19 | the `other` factor each pool moves through - 17 of ours plus CA's two layer-2 pools. v3 since game update 9.0, which added `sort_order` (emitted as CA's 0); `table_version()` reads the version from the cached dump, so delete `.skilltree_cache` after a patch or the old version is written again |
-| `campaign_group_pooled_resources` | 34 | 17 pools x 2 groups (CHD feature group + `wh_main_feature_all`) |
-| `effect_bundles` | 215 | 8 races x (17 offerings + pleased + wrath) = 152, plus 51 warehouse tiers, plus 8 trade-income steps, plus 4 War Stocks position steps (`derpy_chd_ex_pos_neg02` .. `_pos02`) |
-| `effect_bundles_to_effects_junctions` | 231 | the above, with each race's two patron bundles carrying two effects each (16 bundles x 2) |
+| `pooled_resources` | 58 | `derpy_chd_ex_hold_<good>`: where a position is held |
+| `pooled_resource_factor_junctions` | 60 | the `other` factor each pool moves through - 58 of ours plus CA's two layer-2 pools. v3 since game update 9.0, which added `sort_order` (emitted as CA's 0); `table_version()` reads the version from the cached dump, so delete `.skilltree_cache` after a patch or the old version is written again |
+| `campaign_group_pooled_resources` | 116 | 58 pools x 2 groups (CHD feature group + `wh_main_feature_all`) |
+| `effect_bundles` | 666 | 8 races x (58 offerings + pleased + wrath) = 480, plus 174 warehouse tiers (58 goods x 3), plus 8 trade-income steps, plus 4 War Stocks position steps (`derpy_chd_ex_pos_neg02` .. `_pos02`) |
+| `effect_bundles_to_effects_junctions` | 682 | the above, with each race's two patron bundles carrying two effects each (16 bundles x 2) |
 | `campaign_groups` | 40 | 5 event-feed records per race |
 | `campaign_group_members` | 40 | " |
 | `campaign_group_member_criteria_values` | 40 | " |
 | `event_feed_message_events` | 40 | " |
 | `building_effects_junction` | 5 | the five Chaos Dwarf resource buildings that produce no trade good in vanilla (see §4.1) |
-| `text/db/…loc` | 1,776 | every title, description and bulletin - 197 rows per race, plus 200 shared by all eight (warehouse tiers, holding pools, shocks, delistings, trade-income and War Stocks bundles) |
+| `text/db/…loc` | 6,142 | every title, description and bulletin. On 2026-09-30, before the Resource Overhaul goods, it was 1,776: 197 rows per race, plus 200 shared by all eight (warehouse tiers, holding pools, shocks, delistings, trade-income and War Stocks bundles) |
 
 `building_effects_junction` is the **only** table here that edits a vanilla row's subject rather than minting a key of this mod's own, and so the only one that can collide with another mod: anything else touching those five buildings' effects wins or loses by load order, with no crash and no warning either way.
 
@@ -81,7 +81,7 @@ This pack **mints no effect of its own**: `effects_tables` is gone. Every bundle
 CA's existing effects. The 798-row price ladder that used to dominate `effect_bundles` was
 deleted on 2026-09-05 once the price stopped being an effect at all.
 
-**Six loose files:**
+**Fourteen loose files:**
 
 ```
 script/campaign/mod/zzz_derpy_chd_exchange.lua        the whole runtime
@@ -90,7 +90,19 @@ script/mct/settings/derpy_chd_zharr_exchange.lua      MCT registration
 ui/campaign ui/derpy_chd_exchange_panel.twui.xml      the panel
 ui/campaign ui/derpy_chd_exchange_row.twui.xml        one row
 ui/campaign ui/derpy_chd_exchange_button.twui.xml     the HUD opener
+ui/campaign ui/derpy_chd_exchange_panel_large.twui.xml   the panel at MCT's Large size (4/3)
+ui/campaign ui/derpy_chd_exchange_row_large.twui.xml     one row at the Large size
+ui/campaign ui/derpy_chd_ex_list.twui.xml             the scrolling list (§19)
+ui/campaign ui/derpy_chd_ex_sp.twui.xml               the list's empty spacer row
+script/campaign/mod/derpy_hub_ex.lua                  this pack's copy of the shared Derpy HUD hub
+ui/campaign ui/derpy_hub_ex.twui.xml                  the hub's button
+ui/campaign ui/derpy_hub_plate_ex.twui.xml            the hub's plate
+ui/derpy_hub/plate.png                                the plate's art
 ```
+
+The seven Exchange `.twui.xml` files come from `gen_exchange_ui.py`. The four hub files are
+written by `tools/sync_derpy_hub.py` from one shared source, and the highest hub version among
+the installed Derpy mods serves them all.
 
 **Dropped 2026-09-09:** `ui/campaign ui/derpy_chd_ex_delta.twui.xml`, a leftover from the
 abandoned rites-panel route (a price-change badge drawn into a ritual card) that nothing in the
@@ -1389,6 +1401,10 @@ factor, and nothing would put it back.
 as `20 + floor(growth / 28)`. The Trade list draws its 17-19 commodities at any size. The Log,
 the Guide and the introduction borrow those rows, so on a bigger screen they gain width, not
 lines. A row past the last slot would land below the panel: drawn, interactive and off screen.
+(Superseded 2026-10-01/02: the Trade goods, Stats, Offerings, Houses and Log lists scroll now,
+`EX.MAX_ROWS` is the window a list shows at once and the cut it falls back to if the scrolling
+list breaks, and the Log has its own 120-row pool. See "Scrolling lists and Trade's sections"
+in §19.)
 
 The panel's size is computed, never read back, and the panel is centred on that number. The HUD
 opener is not scaled. A size change is logged once per change, not once per pass: `box B on a
@@ -1473,7 +1489,7 @@ bought back the two rows the paragraph breaks needed.
 | **Houses** | House, Price, Div, Seat, Trend, Last 12 turns, Held |
 | **Deals** | Faction, Offer, Per lot, vs market, Total, and a Take button - see "The Deals page" below |
 | **Log** | Turn, What happened |
-| **Guide** | Term, What it means (2 pages, 28 lines; page 1 is at the 19-row ceiling, so the Worth line went on page 2). Five lines print the live settings - Rent, Offerings, Div, Delisted and House Sell, rebuilt at draw time by `EX.HELP_LIVE` from `carry_per_unit`, the offering cost and patron, `div_yield`, `buyout_premium` / `windup` and `spread`. The Forge-goods line still carries no number: `l2_sell` has no builder |
+| **Guide** | Term, What it means (2 pages, 33 lines since the Contract, Short, Fund, Bond and Loan lines joined page 2; page 1 is at the 19-row ceiling, so the Worth line went on page 2). Five lines print the live settings - Rent, Offerings, Div, Delisted and House Sell, rebuilt at draw time by `EX.HELP_LIVE` from `carry_per_unit`, the offering cost and patron, `div_yield`, `buyout_premium` / `windup` and `spread`. The Forge-goods line still carries no number: `l2_sell` has no builder |
 
 "Output", not "Supply" and not "Regions". Reported from play 2026-09-05: *"i always thought
 supply is the amount of stocks that you can buy not the region"*. It is units produced across
@@ -1517,7 +1533,10 @@ So the ledger is page 2 when the chart is switched off, and page 3 only when bot
 never pinned to a number. `EX.trade_kind()` **clamps** rather than returning nil: a kill-switch
 can be thrown while the player is standing on the page it removes, and every caller here would
 otherwise index a nil. `EX.on_chart()` and the new `EX.on_orders()` both read `EX.trade_kind()`,
-and the page counter is `#EX.trade_pages()` rather than a constant.
+and the page counter is `#EX.trade_pages()` rather than a constant. (Superseded 2026-10-01: the
+player now reaches these pages through Trade's Goods / Chart / Orders buttons,
+`EX.SECTIONS.trade`, keyed by the same kinds, and the arrows and page counter show on the Guide
+only. See "Scrolling lists and Trade's sections" in §19.)
 
 The chart's own buffer keeps recording regardless of which page is reachable: `EX.remember_all`
 is not gated, so switching the chart back on after ten turns off shows the turns you were away
@@ -1865,8 +1884,9 @@ at or below 1,240"); `row_price` is the price now; `btn_buy` is relabelled **Can
 `btn_sell` is deliberately not placed. Same idiom the Offerings view already established
 (`btn_buy` reused as "Sacrifice"), and for the same reason: the click handler branches on which
 view it is in, so a placed Sell button over a Cancel column is exactly the fault
-`gen_exchange_ui.py`'s existing Offerings-view assertion exists to catch. Extending it to this
-view is owed, not yet done.
+`gen_exchange_ui.py`'s existing Offerings-view assertion exists to catch. Its selftest now makes
+the same assertion for the ledger: `btn_sell` absent from `EX.ROW_LAYOUT_ORDERS`, `btn_buy`
+present.
 
 Cancelling sends the packed order over the network (`zx1|ordx|<packed>`), never a list index;
 see §18. A fill never draws through this row at all: it happens inside the turn round, and the
@@ -2239,6 +2259,13 @@ It is greyed through `EX.set_off` on every turn but the player's own (`EX.gate_b
 `FactionTurnEnd`, on at turn start). Everything in this subsection is local UI and never crosses
 the network.
 
+**The shared Derpy HUD hub takes over placement (since 2026-10-01).** The pack carries its own
+copy of the hub (`derpy_hub_ex.lua`, §2). With a second Derpy opener on the HUD, one hub button
+takes this slot and shows this button on a plate under it while the mouse is over it. While the
+hub manages it (`EX.hubbed()`), the hub owns its place and visibility; this file still makes it,
+writes its tooltip and greys it. With the Exchange alone, the hub only hides the button off the
+main screen.
+
 ---
 
 ## 13. Settings
@@ -2246,7 +2273,7 @@ the network.
 ### 13.1 Presets
 
 Five: **Easy**, **Default**, **Hard**, **Ultra Capitalism**, **Custom**. The preset owns all 37
-numeric knobs *and* the fifteen system switches.
+numeric knobs *and* the sixteen system switches.
 
 | | easy | default | hard | ultra |
 |---|---:|---:|---:|---:|
@@ -2298,9 +2325,11 @@ still buy their shares (they are absent from `EX.BLOC`, so none can), `ai_world`
 "fourteen houses" trade when it is off (the guild can be far larger, and Deals keep running), and
 `world_bundles` said the War Stocks bundles apply to you (§10.1 - they never do).
 
-Fifteen system switches, 37 sliders across seven sections (Market, Rival houses, Shares, Tithes,
-War shocks, Race profile, The world), a difficulty picker, **a Features section** and a debug
-section - eleven sections in all.
+Sixteen system switches (the sixteenth, `funds` "Themed funds", came with the themed funds on
+2026-09-30), 37 sliders across seven sections (Market, Rival houses, Shares, Tithes, War shocks,
+Race profile, The world), a difficulty picker, **a Features section**, a Display section (the
+Panel size dropdown, Normal or Large, since 2026-10-07) and a debug section - twelve sections in
+all.
 
 **The world section and five of the Systems switches came with the World Book.** Sliders:
 `world_cash_max` "World trader purse", `world_trade_max` "World trade size", `world_gain`
@@ -2333,7 +2362,7 @@ with `EX.BOND_OPEN_MAX` is also the Bonds page's row pool), `bond_turns` "Longes
 default off and stay off in multiplayer, the opposite of the kill-switches, which is why they
 read `EX.lock_allowed` rather than `EX.feature`) and is the one economic-looking thing
 that is **not** in `ECONOMIC` and so not locked in a campaign. That is deliberate and it is the
-whole difference between these and the fifteen system switches above: a system switch is
+whole difference between these and the sixteen system switches above: a system switch is
 snapshotted so a price you were quoted stays the price you are charged, while a kill-switch
 exists to be moved *while* a bug is happening, the same argument the debug options carry. In
 multiplayer all four are forced on, because reconciling a live model switch across machines is
@@ -2516,8 +2545,10 @@ All through `EX.setv` / `EX.getv` (and `EX.setp` / `EX.getp` for per-player keys
 `EX.store`, one table saved as its own named value `zharr_state` with `cm:save_named_value` - off
 CA's shared saved-value string since 2026-09-07. `EX.getv` still falls back to
 `cm:get_saved_value`, so an older save restores. Most values are packed strings, so anything
-list-shaped is delimited; `zharr_opts` is a table. Thirty-two keys now: `zharr_bond` and
-`zharr_bondo` (war bonds and loans) are the newest, after `zharr_idx_<culture>` and `zharr_idxu`
+list-shaped is delimited; `zharr_opts` is a table. Thirty-six `EX.SAVE_*` keys now, counting
+`zharr_state` itself, the set `check_lua_mp` holds: `zharr_fund_<id>` and `zharr_fu_<id>` (themed
+funds, 2026-09-30) are the newest, after `zharr_bond` and `zharr_bondo` (war bonds and loans),
+`zharr_idx_<culture>` and `zharr_idxu`
 (the index fund), `zharr_fwd` and `zharr_fwdo` (forward contracts), `zharr_deals` (the Deals page) and `zharr_wb_<faction>`, one per actor holding a
 world-tier position.
 
@@ -2569,6 +2600,8 @@ equivalent; the selftest says so when none exists). Five mutants, one per piece,
 | `zharr_wb_<faction>` | that actor's world book, `res=n;...` sorted, in lots and signed. Cleared when every commodity in it is exactly 0 (`v ~= 0`, not `v > 0` - a short is a real, non-empty book) and when `EX.step_world` confirms the faction dead. Restored by scanning `EX.store` for the prefix (`EX.restore_world_books`), since no actor roster exists that early - until 2026-09-13 it was written and never read, so every load emptied the world book |
 | `zharr_idx_<culture>` | the index for that culture, a table `{ d, m, last, prev }`: the divisor (a float - tagged through the save, see above), the sorted member keys and the two trend levels. **World** state: every machine computes it from the same houses, so it is never per player. Dropped when the last member dies |
 | `zharr_idxu` | index units held - **per-player**, joins `EX.SLICE_SCALARS` |
+| `zharr_fund_<id>` | a themed fund's divisor and members, per fund id. **World** state, for the index's reason |
+| `zharr_fu_<id>` | units held in that fund - **per-player** (`EX.fund_units`, in `EX.SLICE_TABLES`) |
 | `zharr_bond` | open bonds and loans, `side,fac,p,c,at,late` per record - **per-player**, joins `EX.SLICE_TABLES`. Six fields, whole numbers, or the record is dropped |
 | `zharr_bondo` | this turn's bond and loan offers, `side,fac,amt,pay,term,turn` - **per-player**, joins `EX.SLICE_TABLES`. Rebuilt every turn, saved so a reload mid-turn shows the same page |
 | `zharr_fwd` | open forward contracts, `fac,res,side,lots,px,at` per record - **per-player**, joins `EX.SLICE_TABLES`. Six fields or the record is dropped |
@@ -2586,19 +2619,19 @@ from an older build is swept whether or not the key still resolves.
 ```powershell
 py tools\gen_zharr_exchange.py              # write the TSVs, no RPFM needed
 py tools\gen_zharr_exchange.py --check      # build and check against vanilla, write nothing
-py tools\gen_zharr_exchange.py --selftest   # 77 checks; also rewrites the MCT file and production map
-py tools\gen_exchange_ui.py --selftest      # the three .twui.xml
+py tools\gen_zharr_exchange.py --selftest   # 88 checks; also rewrites the MCT file and production map
+py tools\gen_exchange_ui.py --selftest      # the seven .twui.xml
 py tools\import_zharr_exchange.py           # build the pack (rpfm_server starts itself)
 ```
 
 | Tool | Does |
 |---|---|
-| `gen_zharr_exchange.py` | 649 DB rows, 1,776 loc, the MCT file, the production map. 77 `check_*` functions |
-| `gen_exchange_ui.py` | the panel, row and button `.twui.xml`; GUIDs by counter, every imagepath checked against the game's packs |
+| `gen_zharr_exchange.py` | 1,747 DB rows, 6,142 loc (`--check`, 2026-10-21), the MCT file, the production map. 88 `check_*` functions |
+| `gen_exchange_ui.py` | the panel, row and button `.twui.xml`, their two Large-size copies, and the scrolling list and its spacer row; GUIDs by counter, every imagepath checked against the game's packs |
 | `import_zharr_exchange.py` | packs it; runs **both** selftests first and refuses on a TSV-vs-`build()` row mismatch |
-| `preview_exchange.py` | renders the Offerings, Trade and Log views to PNG with the game shut, by running the shipped `EX.build_panel` / `EX.layout` / `EX.refresh_panel` under Lua 5.1 against components built from the three `.twui.xml` files; `--selftest` |
+| `preview_exchange.py` | renders eleven scenes (every view, plus the chart, the orders ledger, the introduction for the Chaos Dwarfs and the Druchii, and the guide) to PNG with the game shut, by running the shipped `EX.build_panel` / `EX.layout` / `EX.refresh_panel` under Lua 5.1 against components built from five `.twui.xml` files; `--large` draws MCT's Large size from the `_large` pair; `--selftest` |
 
-**Sixteen Lua harnesses** in `tools/_*_harness.lua`, plus a dozen more inlined in the
+**Twenty Lua harnesses** in `tools/_*_harness.lua` (the ones the 2026-10-21 generator runs), plus a dozen more inlined in the
 generator, run the shipped script under Lua 5.1.5 against stubbed campaign interfaces and read
 back what it actually did. Discovery, prices, books, houses, layout, nav, sorting, tips, log,
 store, MCT, multiplayer, race binding, race tuning, warehouse, shocks, footer bounds, header
@@ -2627,9 +2660,9 @@ Mutation runs: 6 for scaling, 34 for the QoL pass and 6 for the grey fix, all ca
 branch comes first and asks the same `EX.buy_refusal` question, so a slice cut with `index()`
 is satisfied by the wrong row. One QoL mutant survived on exactly that.
 
-**One of the seventy-seven is not about this mod's rules at all.** `check_no_orphans` scans every
-`EX.*` the runtime defines and fails if nothing anywhere reads it: the runtime, the sixteen
-harnesses, the tools, the production script and the MCT file. It is the opposite direction from
+**One of the eighty-eight is not about this mod's rules at all.** `check_no_orphans` scans every
+`EX.*` the runtime defines and fails if nothing anywhere reads it: the runtime, every harness
+and tool under `tools/`, the production script and the MCT file. It is the opposite direction from
 `check_lua_undeclared.py`, which finds names that are *read* and never declared: this finds
 names that are *declared* and never read, which is silent in a worse way, because the code
 looks wired and its comment says it is. Three faults of that exact shape were live on
@@ -2698,8 +2731,8 @@ stopped being true. **Only the pack basename moved**, and two lookalikes deliber
   (`db/<table>_tables/derpy_chd_zharr_exchange`) and the loc file. It only has to be unique
   across installed mods, which it is. Renaming it rewrites eleven table paths and buys nothing.
 - `mct:register_mod("derpy_chd_zharr_exchange")` is the key every player's MCT settings are
-  **stored under**. Changing it silently resets the difficulty, all 32 sliders, all thirteen system
-  switches and the Features and Debug settings for anyone who had configured them. The page's
+  **stored under**. Changing it silently resets the difficulty, all 37 sliders, all sixteen system
+  switches and the Features, Display and Debug settings for anyone who had configured them. The page's
   title and author are free to change and did on 2026-09-28 (*Derpy's Grand Trade Exchange*,
   `_D3rpyN3wb_`); the key did not.
 
@@ -3103,9 +3136,11 @@ Exchange.
 
 `CampaignUI.TriggerCampaignScriptEvent(faction_cqi, event_id)` raises `UITrigger` on every
 machine; both arguments or neither. The op rides in the id as `zx1|<op>|<arg>`, the faction on
-the cqi. Six ops now: `buy`, `sell`, `offer`; `ord` (place) and `ordx` (cancel), added 2026-09-10 for
-limit and stop orders; and `deal`, added with the Deals page, which carries only the deal's list
-index - see "The Deals page, built per human" below. All well inside MCT's 100-character
+the cqi. Ten ops now: `buy`, `sell`, `offer`; `ord` (place) and `ordx` (cancel), added 2026-09-10 for
+limit and stop orders; `deal`, added with the Deals page, which carries only the deal's list
+index - see "The Deals page, built per human" below; `fwd`, `idx` and `bond` for forward
+contracts, the index and themed funds, and bonds (2026-09-29/30, below); and `intro`, the
+introduction's seen-flag (2026-10-21). All well inside MCT's 100-character
 convention. `ordx` sends
 the whole packed order (`res,side,cmp,rung`) rather than a list index: the list is per-player and
 every machine holds the same one, so an index would *usually* land on the right row, and
@@ -3124,8 +3159,9 @@ process cannot test.
 ### The subject
 
 Per-player state is not threaded through sixty call sites; it is **swapped**. `EX.bind_player`
-points `EX.shares_held`, `EX.LOG`, `EX.offer_until`, `EX.orders`, `EX.deals` and the five demand values at another
-faction's slice, and `EX.who()` answers whoever is bound (defaulting to `EX.me()`).
+points every name in `EX.SLICE_TABLES` and `EX.SLICE_SCALARS` at another faction's slice: the
+shares, the Log, offerings, orders, deals, contracts and their offers, bonds and their offers,
+index and fund units, the Deals footer's reason and the five demand values, and `EX.who()` answers whoever is bound (defaulting to `EX.me()`).
 `EX.with_player(faction, fn)` is the only sanctioned way in, and its `pcall` is what stops an
 error stranding the wrong subject for the rest of the campaign.
 
@@ -3143,8 +3179,8 @@ Two non-obvious requirements, both of which cost a debug cycle:
 
 | | Keys | Accessor |
 |---|---|---|
-| Per player | `SAVE_SHARES`, `SAVE_OFFER`, `SAVE_OFFERINGS`, `SAVE_DEMAND`, `SAVE_DEM_RES/TIER/DUE`, `SAVE_LOG`, `SAVE_INTRO`, `SAVE_ORDERS`, `SAVE_DEALS` | `EX.setp` / `EX.getp` (appends `@<faction>`) |
-| World | price steps, history, the deep chart, pressure, shocks, who caused them and the shock guard, house books and world books (`SAVE_WBOOK`), house list, capitals, delisted, culture shares, the legacy-strip flag, the settings snapshot, and the store itself | `EX.setv` / `EX.getv` |
+| Per player | `SAVE_SHARES`, `SAVE_OFFER`, `SAVE_OFFERINGS`, `SAVE_DEMAND`, `SAVE_DEM_RES/TIER/DUE`, `SAVE_LOG`, `SAVE_INTRO`, `SAVE_ORDERS`, `SAVE_DEALS`, `SAVE_FWD`, `SAVE_FWD_OFFERS`, `SAVE_INDEX_UNITS`, `SAVE_FUND_UNITS`, `SAVE_BONDS`, `SAVE_BOND_OFFERS` | `EX.setp` / `EX.getp` (appends `@<faction>`) |
+| World | price steps, history, the deep chart, pressure, shocks, who caused them and the shock guard, house books and world books (`SAVE_WBOOK`), house list, capitals, delisted, culture shares, the index and each themed fund (`SAVE_INDEX`, `SAVE_FUND`), the legacy-strip flag, the settings snapshot, and the store itself | `EX.setv` / `EX.getv` |
 
 `SAVE_ORDERS` (`zharr_ord`) joined the per-player set 2026-09-10 for the same reason every other
 row in it exists: a standing order is a position, and two players sharing one ladder would be two
@@ -3158,8 +3194,8 @@ bound last.
 Both wrong answers are silent: an unscoped per-player key is two players robbing each other
 *and* a divergent save; a scoped world key forks the price ladder and the market stops being one
 market. `check_lua_mp()` asserts the split in both directions and that the declared `SAVE_*` set
-is exactly those - 27: eleven per player, sixteen world, since `SAVE_WBOOK` joined the world
-column and `SAVE_DEALS` the per-player one.
+is exactly those - 36: seventeen per player, nineteen world, since the contracts, the index, the
+themed funds and the bonds joined after `SAVE_WBOOK` and `SAVE_DEALS`.
 
 `EX.getp` falls back to the unscoped key **only when there is exactly one human**: every save
 written before this build is such a save, and with two humans the fallback would hand player B
@@ -3417,7 +3453,9 @@ Exchange is the 17-good market it always was.
 - **The goods list pages.** 55 rows do not fit 20 slots. `EX.goods_pages()` sorts first and
   pages second. Trade gets one `"list"` entry per page ahead of the chart and the ledger in
   `EX.trade_pages()`. Stats and Offerings page through `EX.goods_page`. With 19 rows this is
-  one page, so nothing moves without the mod.
+  one page, so nothing moves without the mod. (Superseded 2026-10-01: the goods list scrolls
+  now, `EX.goods_pages` and `EX.goods_page` are gone, and `EX.trade_pages()` has one `"list"`
+  entry. See "Scrolling lists and Trade's sections" below.)
 - **The DB rows ship in this pack, always.** Each good gets a holding pool, a factor junction,
   three warehouse bundles, one offering per race, the demand text per race and tier, and a
   shock bulletin. That is 26 rows and 98 loc lines per good. The rows are keyed on our own
@@ -3507,9 +3545,10 @@ on every other long list.
   `_resource_overhaul_harness.lua`, and Trade's sections in `_nav_harness.lua`. 24 planted faults,
   24 caught (2026-10-02); the 25th, a special case for `lg` keys in `EX.short`, survived because
   the line did nothing, and was deleted.
-- **To confirm in game:** the rows following the bar smoothly; rows below the window clipped by
-  `list_clip`, and not taking clicks through it; the wheel reaching the list through
-  `rows_holder`.
+- **Confirmed in game 2026-10-02:** the rows follow the bar smoothly, and a click on a row's
+  cell inside the list reaches it (`CUSTOM_UI.md`, "Drawn whole"). **Still to confirm:** rows
+  below the window clipped by `list_clip`, and not taking clicks through it; the wheel reaching
+  the list through `rows_holder`.
 
 ---
 
