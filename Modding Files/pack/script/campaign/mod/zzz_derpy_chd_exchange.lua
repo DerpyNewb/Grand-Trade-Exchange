@@ -377,7 +377,7 @@ EX.RACES = {
         intro = "You are the Empire. The Imperial Bourse is slow and civil: dull, open through most wars, and the best paper here.",
         crest = "trait_human",
         wrath = "derpy_chd_ex_emp_sigmar_wrath", pleased = "derpy_chd_ex_emp_sigmar_pleased",
-        boon_over = { res_animals = "+4 public order" },
+        boon_over = { res_animals = "+2 public order" },
         -- INSTITUTIONAL. A slow, deep, civil market: shocks are damped, it takes half again as
         -- much volume to move a price, the states are polite even when they dislike you, the
         -- Bourse stays open through wars that would shut a rougher market, a failed state is
@@ -393,7 +393,7 @@ EX.RACES = {
         intro = "You are Grand Cathay. The Ivory Road is regulated: the calmest board there is, and a thoroughly taxed one.",
         crest = "trait_cathay",
         wrath = "derpy_chd_ex_cth_court_wrath", pleased = "derpy_chd_ex_cth_court_pleased",
-        boon_over = { res_animals = "+4 public order" },
+        boon_over = { res_animals = "+2 public order" },
         -- REGULATED. The calmest board of the eight, and the deepest after the High Elves'. The
         -- Court damps shocks harder than the Empire does and the books are so thick that cornering anything takes real
         -- money. What you pay for it is the Assessment, on a shorter cycle than most, because a
@@ -408,7 +408,7 @@ EX.RACES = {
         intro = "You are the Skaven. The Under-Market means thin stocks, savage markups, and a dead clan leaves a corpse.",
         crest = "trait_skaven",
         wrath = "derpy_chd_ex_skv_council_wrath", pleased = "derpy_chd_ex_skv_council_pleased",
-        boon_over = { res_animals = "+4 public order" },
+        boon_over = { res_animals = "+2 public order" },
         -- PREDATORY. Every dial that can cost you is turned up and every dial that pays you is
         -- turned down. A clan that hates you charges more than double the worst markup anyone
         -- else can reach; refusals are common rather than rare; a third of the book at war
@@ -444,7 +444,7 @@ EX.RACES = {
         crest = "trait_human",
         wrath = "derpy_chd_ex_teb_myrmidia_wrath",
         pleased = "derpy_chd_ex_teb_myrmidia_pleased",
-        boon_over = { res_animals = "+4 public order" },
+        boon_over = { res_animals = "+2 public order" },
         -- BANKERS. The most liquid and most forgiving board in the game and the one that
         -- almost never shuts: the Compact deals with everyone, refuses almost nobody, keeps
         -- trading through wars that would close a rougher market, and winds a failed house up
@@ -469,7 +469,7 @@ EX.RACES = {
         crest = "trait_dwarf",
         wrath = "derpy_chd_ex_dwf_ancestors_wrath",
         pleased = "derpy_chd_ex_dwf_ancestors_pleased",
-        boon_over = { res_animals = "+4 public order" },
+        boon_over = { res_animals = "+2 public order" },
         -- THE VAULT. The safest board in the game and the hardest to get into, and the two
         -- are the same fact: a Dwarf who dislikes you does not charge you more, he declines
         -- to trade and writes it down. So hostile_max goes DOWN and refuse_share with it -
@@ -497,7 +497,7 @@ EX.RACES = {
         crest = "trait_high_elves",
         wrath = "derpy_chd_ex_hef_phoenix_wrath",
         pleased = "derpy_chd_ex_hef_phoenix_pleased",
-        boon_over = { res_animals = "+4 public order" },
+        boon_over = { res_animals = "+2 public order" },
         -- THE DEEPEST AND MOST EXPENSIVE BOARD. An Elf does not decline commerce; an Elf
         -- sets a price. refuse_share goes UP and hostile_max goes up with it, which is the
         -- opposite pairing to the Dwarfs and says the same thing about the race from the
@@ -518,7 +518,7 @@ EX.RACES = {
         crest = "trait_dark_elves",
         wrath = "derpy_chd_ex_def_khaine_wrath",
         pleased = "derpy_chd_ex_def_khaine_pleased",
-        boon_over = { res_animals = "+4 public order" },
+        boon_over = { res_animals = "+2 public order" },
         -- RICH AND PREDATORY, WHICH IS NOT THE SKAVEN. The Under-Market is predatory AND
         -- POOR - thin books, a board that lurches on any disruption - and a Dark Elf profile
         -- built the same way would be a reskin. So book_per_rung goes UP: Naggaroth has real
@@ -1283,7 +1283,7 @@ EX.BOND_MAX = 2
 -- THE LONGEST TERM, in turns; the shortest is half of it, rounded up, the contracts rule.
 EX.BOND_TURNS = 10
 -- THE PAYMENT A TURN, as a fraction of the amount. A bond scales it by the house's risk.
-EX.BOND_RATE = 0.02
+EX.BOND_RATE = 0.04
 -- Amounts are whole thousands, one to five of them. Constants, not knobs.
 EX.BOND_UNIT = 1000
 -- OPEN POSITIONS ONE PLAYER MAY HOLD, PER SIDE, and the rest of the page's row pool.
@@ -1393,7 +1393,7 @@ EX.PRESETS = {
         -- THREE CONTRACT OFFERS. The page teaches the instrument; the length stays the default.
         fwd_max = 3, fwd_turns = 10,
         -- THREE BOND OFFERS A SIDE, at the default rate: more choice, the same terms.
-        bond_max = 3, bond_turns = 10, bond_rate = 0.02,
+        bond_max = 3, bond_turns = 10, bond_rate = 0.04,
         -- THE WIDEST STEP OF THE FOUR, so the fewest factions on the map carry a position
         -- bundle at all. A first campaign should meet this as flavour rather than as a
         -- second economy running underneath the one it is learning.
@@ -1421,7 +1421,7 @@ EX.PRESETS = {
         world_cash_max = 4000, world_trade_max = 3, world_gain = 6.0,
         deal_max = 3, deal_edge = 4,
         fwd_max = 2, fwd_turns = 10,
-        bond_max = 2, bond_turns = 10, bond_rate = 0.02,
+        bond_max = 2, bond_turns = 10, bond_rate = 0.04,
         pos_step = 3,
         ai_traders = true, ai_gold = true, refusal = true, war_lock = true,
         warehouse_rent = true, hashut_demands = true, trade_income = true,
@@ -1455,7 +1455,7 @@ EX.PRESETS = {
         fwd_max = 1, fwd_turns = 10,
         -- ONE BOND OFFER A SIDE. The rate stays: ultra's edge is the wind-up rate of 0.15 on a
         -- dead borrower, which is where a bond's risk lives.
-        bond_max = 1, bond_turns = 10, bond_rate = 0.02,
+        bond_max = 1, bond_turns = 10, bond_rate = 0.04,
         -- THE NARROWEST. Two lots of net war goods is a tier, so most of the map wears one
         -- and the war-materiel trade is a live strategic lever rather than a side effect.
         pos_step = 2,
@@ -1983,9 +1983,9 @@ EX.BOON = {
     res_obsidian     = "+10 winds of magic reserve",
     res_rom_marble   = "-6% construction cost",
     res_rom_timber   = "-6% construction cost",
-    res_rom_wine     = "+4 public order",
-    res_spices       = "+4 public order",
-    res_rom_glass    = "+4 public order",
+    res_rom_wine     = "+2 public order",
+    res_spices       = "+2 public order",
+    res_rom_glass    = "+2 public order",
     res_gems         = "+6% trade tariffs",
     res_dyes         = "+6% trade tariffs",
     res_trinkets     = "+6% trade tariffs",
@@ -2261,19 +2261,19 @@ EX.MR = {
     { "res_derpy_jade", "Jade", "ui/campaign ui/effect_bundles/resource_derpy_jade.png",
       "+6% trade tariffs" },
     { "res_derpy_kvas", "Kvas", "ui/campaign ui/effect_bundles/resource_derpy_kvas.png",
-      "+4 public order" },
+      "+2 public order" },
     { "res_derpy_leather", "Leather", "ui/campaign ui/effect_bundles/resource_derpy_leather.png",
       "+4 armour, all armies" },
     { "res_derpy_lustrian_plumes", "Lustrian Plumes", "ui/campaign ui/effect_bundles/resource_derpy_lustrian_plumes.png",
       "+6% trade tariffs" },
     { "res_derpy_mead", "Mead", "ui/campaign ui/effect_bundles/resource_derpy_mead.png",
-      "+4 public order" },
+      "+2 public order" },
     { "res_derpy_olive_oil", "Olive Oil", "ui/campaign ui/effect_bundles/resource_derpy_olive_oil.png",
-      "+4 public order" },
+      "+2 public order" },
     { "res_derpy_pearls", "Pearls", "ui/campaign ui/effect_bundles/resource_derpy_pearls.png",
       "+6% trade tariffs" },
     { "res_derpy_pipeweed", "Pipeweed", "ui/campaign ui/effect_bundles/resource_derpy_pipeweed.png",
-      "+4 public order" },
+      "+2 public order" },
     { "res_derpy_porcelain", "Porcelain", "ui/campaign ui/effect_bundles/resource_derpy_porcelain.png",
       "+6% trade tariffs" },
     { "res_derpy_quicksilver", "Quicksilver", "ui/campaign ui/effect_bundles/resource_derpy_quicksilver.png",
@@ -2281,7 +2281,7 @@ EX.MR = {
     { "res_derpy_rhinox_hides", "Rhinox Hides", "ui/campaign ui/effect_bundles/resource_derpy_rhinox_hides.png",
       "+4 armour, all armies" },
     { "res_derpy_rum", "Rum", "ui/campaign ui/effect_bundles/resource_derpy_rum.png",
-      "+4 public order" },
+      "+2 public order" },
     { "res_derpy_salted_fish", "Salted Fish", "ui/campaign ui/effect_bundles/resource_derpy_salted_fish.png",
       "+6% replenishment" },
     { "res_derpy_salted_meat", "Salted Meat", "ui/campaign ui/effect_bundles/resource_derpy_salted_meat.png",
@@ -2295,13 +2295,13 @@ EX.MR = {
     { "res_derpy_starwood", "Starwood", "ui/campaign ui/effect_bundles/resource_derpy_starwood.png",
       "+10 winds of magic reserve" },
     { "res_derpy_tea", "Tea", "ui/campaign ui/effect_bundles/resource_derpy_tea.png",
-      "+4 public order" },
+      "+2 public order" },
     { "res_derpy_tools", "Tools", "ui/campaign ui/effect_bundles/resource_derpy_tools.png",
       "-6% construction cost" },
     { "res_derpy_warhorses", "Warhorses", "ui/campaign ui/effect_bundles/resource_derpy_warhorses.png",
       "+6% movement range" },
     { "res_derpy_whale_oil", "Whale Oil", "ui/campaign ui/effect_bundles/resource_derpy_whale_oil.png",
-      "+4 public order" },
+      "+2 public order" },
     { "res_derpy_wool", "Wool", "ui/campaign ui/effect_bundles/resource_derpy_wool.png",
       "+6% movement range" },
     { "res_derpy_wyvern_scales", "Wyvern Scales", "ui/campaign ui/effect_bundles/resource_derpy_wyvern_scales.png",
@@ -8265,7 +8265,7 @@ EX.HELP_PAGES = {
         -- THE FUNDS, the Houses tab's Funds page: the index and the themed funds.
         { "Fund",         "One lot of every house or good in a basket. A house that dies leaves at the wind-up rate." },
         -- WAR BONDS AND LOANS, the page after the index.
-        { "Bond",         "Gold you lend a house at war. It pays you each turn and the whole sum at the end." },
+        { "Bond",         "Gold you lend a house at war. It pays each turn and repays at the end, or early for less." },
         { "Loan",         "Gold a house at peace lends you. You pay it each turn and the whole sum at the end." },
     },
 }
@@ -10408,10 +10408,10 @@ function EX.bond_at(k)
     if k <= nof then return EX.bond_offers[k], true end
     k = k - nof
     for _, side in ipairs({ "l", "b" }) do
-        for _, x in ipairs(EX.bonds) do
+        for i, x in ipairs(EX.bonds) do
             if x.side == side then
                 k = k - 1
-                if k == 0 then return x, false end
+                if k == 0 then return x, false, i end
             end
         end
     end
@@ -10430,14 +10430,14 @@ EX.TIP_BOND_FULL = "You hold as many of these as you can at once."
 
 -- ONE ROW OF THE BONDS PAGE, EX.fwd_cells' rule: every string and the button's state, out of the
 -- draw. An offer speaks in the house's verb; a position the player holds in the player's. A
--- position's button is a status and always greyed.
+-- position's button is a greyed status, except a bond that can be cashed in.
 function EX.bond_cells(k)
     local x, offer = EX.bond_at(k)
     if not x then return nil end
     local lend = (x.side == "l")
     local turn = 0
     pcall(function() turn = cm:turn_number() end)
-    local text, left, pay, rate, take, why
+    local text, left, pay, rate, take, why, tip, cash
     if offer then
         text = (lend and "Borrows " or "Lends ") .. x.amt .. "g for " .. x.term .. " turns"
         left, pay = x.term, x.pay
@@ -10459,10 +10459,18 @@ function EX.bond_cells(k)
         -- THE LAST PAYMENT FALLS ON TURN at, so from then on nothing a turn is due, only arrears.
         pay = (turn < x.at) and x.c or nil
         rate = (x.p > 0) and string.format("%.1f%%", x.c * 100 / x.p) or "-"
+        local back, no
+        if lend then back, no = EX.bond_cash_quote(x, turn) end
         if EX.treaty_tier(x.fac) == "war" then
             take, why = "At war", "At war with you: payments wait for peace."
+        elseif lend and not no then
+            take, cash = "Cash in", true
+            tip = "Take " .. back .. "g now instead of " .. (owed + x.c * left) .. "g over "
+                .. left .. ((left == 1) and " turn." or " turns.")
         elseif lend and x.late > 0 then
             take, why = "Behind", "The house is short of gold. It pays when it has it."
+        elseif no == "poor" then
+            take, why = "Cash in", "The house cannot pay " .. back .. "g right now."
         else
             take, why = "Paying", lend and "The house pays you each turn." or "You pay the house each turn."
         end
@@ -10480,7 +10488,8 @@ function EX.bond_cells(k)
         res  = x.fac,
         take = take,
         why  = why,
-        live = offer and why == nil,
+        tip  = tip,
+        live = (offer or cash == true) and why == nil,
         lend = lend,
     }
 end
@@ -10504,7 +10513,7 @@ function EX.draw_bond_row(row, k)
     set_text(row, "btn_buy", c.take)
     local bb = find_uicomponent(row, "btn_buy")
     EX.set_off(bb, not c.live)
-    set_tip(bb, c.why or (c.lend and EX.TIP_BOND_LEND or EX.TIP_BOND_BORROW))
+    set_tip(bb, c.why or c.tip or (c.lend and EX.TIP_BOND_LEND or EX.TIP_BOND_BORROW))
 end
 
 -- THE BONDS PAGE'S TWO FOOTER LINES. The net counts what the next turn start pays, so a
@@ -13516,6 +13525,61 @@ EX.MP_OPS.bond = function(arg)
     end
 end
 
+-- CASHING A BOND IN EARLY. The house repays the principal and arrears now, less
+-- (1 - windup) of the payments still to come. Returns the gold and nil, or a refusal.
+function EX.bond_cash_quote(x, turn)
+    if not x or x.side ~= "l" then return nil, "nobond" end
+    if EX.index_dead(x.fac) then return nil, "gone" end
+    if EX.treaty_tier(x.fac) == "war" then return nil, "war" end
+    local left = x.at - turn
+    if left < 1 or x.p <= 0 then return nil, "due" end
+    local back = x.p + x.late - math.floor((1 - EX.opt("windup")) * x.c * left + 0.5)
+    if back < 1 then return nil, "fee" end
+    if EX.setting("ai_gold") then
+        local hg = 0
+        pcall(function() hg = cm:get_faction(x.fac):treasury() end)
+        if hg < back then return back, "poor" end
+    end
+    return back, nil
+end
+
+-- THE HOUSE GOLD LIMIT CAN STILL CUT THE PAYMENT SHORT; the rest waits as arrears and
+-- EX.pay_bonds collects it like any other.
+function EX.cash_bond(k)
+    local i = tonumber(k) or 0
+    local x = EX.bonds[i]
+    local turn = 0
+    pcall(function() turn = cm:turn_number() end)
+    local back, why = EX.bond_cash_quote(x, turn)
+    if why then return why end
+    local paid = EX.setting("ai_gold") and -EX.pay_house(x.fac, -back) or back
+    if paid > 0 then cm:treasury_mod(EX.who(), paid) end
+    if paid < back then
+        x.p, x.c, x.at, x.late = 0, 0, turn, back - paid
+    else
+        table.remove(EX.bonds, i)
+    end
+    EX.save_bonds()
+    pcall(function()
+        EX.log_add("", "Bond cashed in early: +" .. paid .. "g"
+            .. ((paid < back) and (" now, " .. (back - paid) .. "g to follow.") or "."), x.fac)
+    end)
+    return true
+end
+
+function EX.bond_cash_send(i)
+    EX.mp_send("bcash", i)
+end
+
+EX.MP_OPS.bcash = function(arg)
+    local why = EX.cash_bond(arg)
+    if why ~= true then EX.say("trade", "cash-in refused: " .. tostring(why)) end
+    if is_uicomponent(EX.panel()) then
+        EX.layout()
+        EX.refresh_panel()
+    end
+end
+
 -- ONE POSITION'S TURN. Returns the player's gold delta and whether it closed. Raises on an engine
 -- error before touching the position; EX.pay_bonds catches it and keeps the position as it was.
 --
@@ -14194,10 +14258,19 @@ function EX.row_click(s, row_id)
         if n and s == "btn_buy" then EX.deal_send(n) end
         return
     end
-    -- THE BONDS PAGE: only an offer's button sends, the contracts page's rule and for its reason.
+    -- THE BONDS PAGE: an offer's button, or a bond's live Cash in. A greyed button can still
+    -- deliver a click, so the cell's own verdict is asked again here.
     if EX.on_bonds() then
         local k = EX.bond_of_row(row_id)
-        if k and k <= #EX.bond_offers and s == "btn_buy" then EX.bond_send(k) end
+        if k and s == "btn_buy" then
+            if k <= #EX.bond_offers then
+                EX.bond_send(k)
+            else
+                local c = EX.bond_cells(k)
+                local _, _, i = EX.bond_at(k)
+                if c and c.live and i then EX.bond_cash_send(i) end
+            end
+        end
         return
     end
     -- THE FUNDS PAGE: a fund row's name selects it, its buttons trade it. A member's buttons are

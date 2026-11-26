@@ -380,6 +380,21 @@ EX.mode = EX.MODE_DEALS
 ok("layout", EX.layout)
 ok("refresh", EX.refresh_panel)
 """, [], "Deals"),
+    "bonds": (r"""
+for i, k in ipairs(DEMO_HOUSES) do HOUSE[k] = true end
+EX.houses = DEMO_HOUSES
+-- build_panel --
+TREASURY.player = 6000
+TREASURY[DEMO_HOUSES[4]] = 50000
+EX.bond_offers = { { side = "l", fac = DEMO_HOUSES[2], amt = 3000, pay = 120, term = 8, turn = TURN },
+                   { side = "b", fac = DEMO_HOUSES[3], amt = 2000, pay = 80, term = 6, turn = TURN } }
+EX.bonds = { { side = "l", fac = DEMO_HOUSES[4], p = 4000, c = 160, at = TURN + 6, late = 0 },
+             { side = "b", fac = DEMO_HOUSES[5], p = 2000, c = 80, at = TURN + 3, late = 0 } }
+EX.mode = EX.MODE_HOUSES
+EX.house_page = EX.HOUSE_BONDS_PAGE
+ok("layout", EX.layout)
+ok("refresh", EX.refresh_panel)
+""", [("bd3", "btn_buy", "right")], "Bonds: two offers, a bond you can cash in, and a loan"),
     "log": (r"""
 give("res_rom_iron", 30)
 give("res_gems", 4)

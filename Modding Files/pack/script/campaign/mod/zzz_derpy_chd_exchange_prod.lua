@@ -450,6 +450,7 @@ EX_PRODUCTION = {
     ["wh3_dlc27_sla_resource_wood_3_tormentors"] = { { "res_rom_timber", 39 } },
     ["wh3_dlc27_special_skeggi_hall_0"] = { { "res_rom_wine", 15 } },
     ["wh3_dlc29_special_clar_karond_lairs_nag"] = { { "res_animals", 100 } },
+    ["wh3_dlc29_woc_glottkin_special_settlement_oak_of_ages_1"] = { { "res_rom_timber", 100 } },
     ["wh3_main_brt_resource_ivory_1"] = { { "res_ivory", 20 } },
     ["wh3_main_brt_resource_ivory_2"] = { { "res_ivory", 30 } },
     ["wh3_main_brt_resource_ivory_3"] = { { "res_ivory", 45 } },

@@ -181,9 +181,9 @@ OFFERING_EFFECTS = {
                          "faction_to_region_own", -3),
     "res_rom_timber":   ("wh_main_effect_building_construction_cost_mod_all",
                          "faction_to_region_own", -3),
-    "res_rom_wine":     ("wh_main_effect_public_order_faction", "faction_to_province_own", 2),
-    "res_spices":       ("wh_main_effect_public_order_faction", "faction_to_province_own", 2),
-    "res_rom_glass":    ("wh_main_effect_public_order_faction", "faction_to_province_own", 2),
+    "res_rom_wine":     ("wh_main_effect_public_order_faction", "faction_to_province_own", 1),
+    "res_spices":       ("wh_main_effect_public_order_faction", "faction_to_province_own", 1),
+    "res_rom_glass":    ("wh_main_effect_public_order_faction", "faction_to_province_own", 1),
     "res_gems":         ("wh_main_effect_economy_trade_tariff_mod",
                          "faction_to_faction_own_unseen", 3),
     "res_dyes":         ("wh_main_effect_economy_trade_tariff_mod",
@@ -1059,9 +1059,9 @@ OFFERING_BOON = {
     "res_obsidian": "+10 winds of magic reserve",
     "res_rom_marble": "-6% construction cost",
     "res_rom_timber": "-6% construction cost",
-    "res_rom_wine": "+4 public order",
-    "res_spices": "+4 public order",
-    "res_rom_glass": "+4 public order",
+    "res_rom_wine": "+2 public order",
+    "res_spices": "+2 public order",
+    "res_rom_glass": "+2 public order",
     "res_gems": "+6% trade tariffs",
     "res_dyes": "+6% trade tariffs",
     "res_trinkets": "+6% trade tariffs",
@@ -1537,7 +1537,7 @@ def _chd_race_text():
 #   culture -> {commodity: (effect, scope, base, boon label)}
 OFFERING_OVERRIDE = dict(
     (c, {"res_animals": ("wh_main_effect_public_order_faction",
-                         "faction_to_province_own", 2, "+4 public order")})
+                         "faction_to_province_own", 1, "+2 public order")})
     for c in ("wh_main_emp_empire", "wh3_main_cth_cathay", "wh2_main_skv_skaven",
               "wh_main_dwf_dwarfs", "wh2_main_hef_high_elves", "wh2_main_def_dark_elves",
               TEB_CULTURE))
@@ -4333,7 +4333,16 @@ def check_layout():
         "EX.build_panel creates %d bond rows and the page can ask for %s - the rows past the "
         "pool have no component and never draw" % (pool, have["bd_pool_rows"]))
     eq_l("bd_click_sent", "bond/1,bond/3", "an offer's button must send bond/<its index>; a "
-         "position's button and a name click must send nothing")
+         "greyed position's button and a name click must send nothing")
+    eq_l("bd_cash_live", "Owes_you_3000g/+60g/2.0%/in_4_turns/Cash_in/Cash_in/false",
+         "a bond the house can repay must offer a live Cash in")
+    eq_l("bd_cash_tip", "Take_2880g_now_instead_of_3240g_over_4_turns.",
+         "the Cash in tooltip must give what you get now and what waiting pays")
+    eq_l("bd_cash_poor", "Owes_you_3000g/+60g/2.0%/in_4_turns/Cash_in/Cash_in/true",
+         "a house short of the gold must grey Cash in")
+    eq_l("bd_cash_ptip", "The_house_cannot_pay_2880g_right_now.", "a greyed Cash in must say why")
+    eq_l("bd_cash_sent", "bcash/2", "Cash in must send the bond's own index in EX.bonds, once, "
+         "and a greyed one nothing")
     eq_l("bd_news_due", "true", "the opener's tooltip does not say a loan falls due next turn")
     eq_l("bd_news_quiet", "true", "the opener's tooltip mentions loans when none falls due")
 
@@ -6349,7 +6358,7 @@ def check_lua_mp():
     # intro IS A SAVE CHANGE, NOT A MODEL ONE: the introduction's seen-flag is in the save, and
     # a click that set it on one machine left that machine's save different from the others'.
     assert ops == {"buy", "sell", "offer", "ord", "ordx", "deal", "fwd", "idx", "bond",
-                   "intro"}, (
+                   "bcash", "intro"}, (
         "EX.MP_OPS carries %s. Every model change reachable from a click needs one, and "
         "nothing else belongs in it." % sorted(ops))
     # EVERY LITERAL IN THE ARGUMENT, not just one at the front: EX.trade picks its op with
@@ -6629,6 +6638,11 @@ def check_lua_mp():
        "a bond payment was not gold from the house to the lender, or a loan payment from the "
        "borrower to the house, exactly")
     eq("bd_mp_pay_subject_after", "alpha_player", "EX.pay_bonds left another player bound")
+    eq("bd_mp_cashed", "alpha_player= mid_player=b:house_d omega_player= zeta_player=",
+       "the bcash op must close the SENDER's own bond and refuse a loan")
+    eq("bd_mp_cash_sum", "true",
+       "a cash-in must move gold from the house to its lender exactly, and nobody else's")
+    eq("bd_mp_cash_subject_after", "alpha_player", "the bcash op left another player bound")
 
     # ONE MARKET ON EVERY MACHINE.
     eq("mp_world_same", "true",
@@ -7418,8 +7432,8 @@ TUNABLES = [
      "A bond or loan is repaid between half this many turns and this many turns after it is "
      "taken.", 10, 4, 20, 1, 0),
     ("bond_rate", "shares", "Bond payment per turn",
-     "What a bond or loan pays each turn, as a fraction of the amount. 0.02 is 2%. A weak "
-     "house pays up to double on its bonds.", 0.02, 0.01, 0.05, 0.01, 2),
+     "What a bond or loan pays each turn, as a fraction of the amount. 0.04 is 4%. A weak "
+     "house pays up to double on its bonds.", 0.04, 0.01, 0.10, 0.01, 2),
     # SMALLER IS STRONGER, which is the opposite of how most of these read - the step is how
     # many lots of net war goods one tier costs, so a narrow step puts a bundle on more of
     # the map. The floor is 1 and not 0: at 0 every position divides to infinity and the
@@ -16906,6 +16920,52 @@ do
 end
 bd_pay("bd_p_none", {}, 11)
 
+-- CASHING IN EARLY, at turn 10: the house repays principal and arrears less (1 - windup) of the
+-- payments still to come.
+local function bd_cash(tag, list, i)
+    PAID = {}
+    EX.bonds = list
+    cm.turn_number = function() return 10 end
+    local why = EX.cash_bond(i)
+    local h = {}
+    for _, k in ipairs({ "b1", "b3", "b4" }) do h[#h + 1] = tostring(PAID[k] or 0) end
+    print(tag .. " " .. tostring(why) .. "/" .. tostring(PAID.player or 0) .. "/"
+          .. table.concat(h, ",") .. "/" .. bd_pos())
+end
+bd_world()
+bd_cash("bd_c_plain", { P("b", "b4", 2000, 40, 12), P("l", "b1", 1000, 40, 12) }, 2)
+bd_cash("bd_c_late", { P("l", "b3", 1000, 40, 14, 15) }, 1)
+bd_cash("bd_c_loan", { P("b", "b4", 2000, 40, 12) }, 1)
+bd_cash("bd_c_nobond", { P("l", "b1", 1000, 40, 12) }, 3)
+bd_cash("bd_c_due", { P("l", "b1", 0, 40, 9, 300) }, 1)
+TREATY.b1 = "war"
+bd_cash("bd_c_war", { P("l", "b1", 1000, 40, 12) }, 1)
+TREATY.b1 = nil
+GONEB.b1 = true
+bd_cash("bd_c_gone", { P("l", "b1", 1000, 40, 12) }, 1)
+GONEB.b1 = nil
+TREASURY.b1 = 500
+bd_cash("bd_c_poor", { P("l", "b1", 1000, 40, 12) }, 1)
+TREASURY.b1 = 5000
+bd_cash("bd_c_fee", { P("l", "b1", 100, 40, 20) }, 1)
+EX.snap.house_cash_max = 700
+bd_cash("bd_c_cap", { P("l", "b1", 1000, 40, 12) }, 1)
+EX.snap.house_cash_max = nil
+bd_pay("bd_c_cap_after", EX.bonds, 11)
+EX.snap.ai_gold = false
+bd_cash("bd_c_off", { P("l", "b1", 1000, 40, 12) }, 1)
+EX.snap.ai_gold = nil
+do
+    EX.bonds = { P("l", "b1", 1000, 40, 12) }
+    cm.turn_number = function() return 10 end
+    local ui, pn = is_uicomponent, EX.panel
+    is_uicomponent, EX.panel = function() return false end, function() return nil end
+    PAID = {}
+    EX.MP_OPS.bcash("1")
+    is_uicomponent, EX.panel = ui, pn
+    print("bd_c_op " .. bd_pos() .. "/" .. tostring(PAID.player))
+end
+
 cm.get_faction = REAL_GF_BD
 EX.price, EX.house_gone, EX.culture_cache = REAL_PRICE_BD, REAL_GONE_BD, REAL_CULT_BD
 cm.turn_number = function() return 10 end
@@ -17023,6 +17083,33 @@ def check_bonds(have):
     eq("bd_p_err", "40/-40,0,0/l:b3:1000:40:12:0,l:b1:1000:40:12:0",
        "an error in one position stopped the others, or dropped the position")
     eq("bd_p_none", "0/0,0,0/", "a pass with nothing open moved gold")
+
+    def back(p, late, c, left):
+        return p + late - int((1 - w) * c * left + 0.5)
+    b = back(1000, 0, 40, 2)
+    assert b < 1000 + 40 * 2, "cashing in must always pay less than waiting would"
+    eq("bd_c_plain", "true/%d/-%d,0,0/b:b4:2000:40:12:0" % (b, b),
+       "cashing in must move principal less (1 - windup) of the payments to come from the house "
+       "to you, close that bond and leave the loan beside it alone")
+    b2 = back(1000, 15, 40, 4)
+    eq("bd_c_late", "true/%d/0,-%d,0/" % (b2, b2), "cashing in must repay the arrears too")
+    eq("bd_c_loan", "nobond/0/0,0,0/b:b4:2000:40:12:0", "a loan was cashed in")
+    eq("bd_c_nobond", "nobond/0/0,0,0/l:b1:1000:40:12:0", "a bad index was not refused")
+    eq("bd_c_due", "due/0/0,0,0/l:b1:0:40:9:300",
+       "a matured bond has no payments to come and must be left to EX.pay_bonds")
+    eq("bd_c_war", "war/0/0,0,0/l:b1:1000:40:12:0", "a bond at war with you was cashed in")
+    eq("bd_c_gone", "gone/0/0,0,0/l:b1:1000:40:12:0",
+       "a dead house's bond was cashed in instead of settling at the wind-up rate")
+    eq("bd_c_poor", "poor/0/0,0,0/l:b1:1000:40:12:0",
+       "a house without the gold was made to cash in, or the refusal moved gold")
+    eq("bd_c_fee", "fee/0/0,0,0/l:b1:100:40:20:0",
+       "a cash-in the fee would swallow whole must be refused, not paid as nothing")
+    eq("bd_c_cap", "true/700/-700,0,0/l:b1:0:0:10:%d" % (b - 700),
+       "past the house gold limit the rest of a cash-in must wait as arrears, not vanish")
+    eq("bd_c_cap_after", "%d/-%d,0,0/" % (b - 700, b - 700),
+       "the arrears a capped cash-in left must be paid the next turn and the bond close")
+    eq("bd_c_off", "true/%d/0,0,0/" % b, "with ai_gold off a cash-in must pay you in full from nothing")
+    eq("bd_c_op", "/%d" % b, "the bcash op did not cash in the sender's bond")
     print("  war bonds: the weakest houses at war post bonds and the richest at peace post loans, "
           "never one at war with you; amounts, terms and the risk-scaled payment by rule; takes "
           "move real gold both ways and refuse without consuming; payments collect arrears, fold "

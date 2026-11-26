@@ -647,6 +647,36 @@ print("bd_mp_paid_sum " .. tostring((GOLD.alpha_player - g1.alpha_player)
     + (GOLD.house_d - g1.house_d) == 0 and GOLD.alpha_player > g1.alpha_player
     and GOLD.mid_player < g1.mid_player))
 print("bd_mp_pay_subject_after " .. tostring(EX.who()))
+
+-- CASHED IN AS THE SENDER: alpha's bond 1 closes and house_a pays alpha. mid's position 1 is a
+-- loan, so mid's first op is refused; mid's second cashes the bond on house_c, and house_c pays
+-- mid, not the local player.
+EX.with_player("mid_player", function()
+    EX.bonds[#EX.bonds + 1] = { side = "l", fac = "house_c", p = 1000, c = 40, at = TURN + 5, late = 0 }
+end)
+local g2 = {}
+for k, v in pairs(GOLD) do g2[k] = v end
+MP = true
+EX.mp_apply(EX.faction_by_cqi(12), "bcash", "1")
+EX.mp_apply(EX.faction_by_cqi(13), "bcash", "1")
+local mid_alpha = GOLD.alpha_player
+EX.mp_apply(EX.faction_by_cqi(13), "bcash", "2")
+MP = false
+local cashed = {}
+for _, f in ipairs(EX.humans()) do
+    EX.with_player(f, function()
+        local r = {}
+        for _, x in ipairs(EX.bonds) do r[#r + 1] = x.side .. ":" .. x.fac end
+        cashed[#cashed + 1] = f .. "=" .. table.concat(r, ",")
+    end)
+end
+print("bd_mp_cashed " .. table.concat(cashed, " "))
+print("bd_mp_cash_sum " .. tostring(GOLD.alpha_player > g2.alpha_player
+    and (GOLD.alpha_player - g2.alpha_player) + (GOLD.house_a - g2.house_a) == 0
+    and GOLD.alpha_player == mid_alpha and GOLD.mid_player > g2.mid_player
+    and (GOLD.mid_player - g2.mid_player) + (GOLD.house_c - g2.house_c) == 0
+    and GOLD.house_d == g2.house_d))
+print("bd_mp_cash_subject_after " .. tostring(EX.who()))
 TURN = TURN - 1
 AT_WAR.house_a = nil
 EX.snap = nil

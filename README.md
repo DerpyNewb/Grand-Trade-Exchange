@@ -22,7 +22,7 @@ What you can do with gold in it:
 - Leave a standing order: buy when a good falls to your price, sell when it rises to it. Twelve can wait at once.
 - Sign a contract: a price agreed now for goods delivered turns later. Lots nobody can deliver settle in gold at the gap to the market, and war does not cancel one.
 - Buy a fund: the index, one lot of every trading house of your own people paying all their dividends, or a themed fund per race, which is two baskets of goods and one of a friendly people's houses (Chaos Dwarfs back Norsca and the Warriors of Chaos). A house that dies leaves at the wind-up rate.
-- Lend and borrow. Houses at war sell you bonds, houses at peace offer you loans; a payment every turn, the whole amount at the end, and real gold on both sides.
+- Lend and borrow. Houses at war sell you bonds, houses at peace offer you loans; a payment every turn, the whole amount at the end, and real gold on both sides. A bond can be cashed in early, for less than waiting pays.
 
 And two things that happen whether you trade or not:
 

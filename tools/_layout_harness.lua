@@ -1077,7 +1077,10 @@ print("bd_nav pages=" .. bpg_on .. "/" .. bpg_off .. "/" .. bpg_open .. " view="
 report("bonds_p")
 local real_tier_b, real_gf_b = EX.treaty_tier, cm.get_faction
 EX.treaty_tier = function(f) return (f == "house_g") and "war" or "free" end
-cm.get_faction = function() return { treasury = function() return 4000 end } end
+cm.get_faction = function()
+    return { treasury = function() return 4000 end, is_null_interface = function() return false end,
+             is_dead = function() return false end }
+end
 local BD = {}
 for k = 1, 7 do
     BD[k] = HOLDER.kids[EX.ROW .. "_bd" .. k]
@@ -1122,6 +1125,35 @@ EX.row_click("btn_buy", EX.ROW .. "_bd4")
 EX.row_click("row_name", EX.ROW .. "_bd2")
 EX.mp_send = real_send_b
 print("bd_click sent=" .. table.concat(BSENT, ","))
+-- CASH IN: row 4 is the first bond, which is EX.bonds[2] behind a loan; the click must send that
+-- index. A house short of the gold greys the button and says so, and the click sends nothing.
+do
+    local tier, gf, keep = EX.treaty_tier, cm.get_faction, EX.bonds
+    local gold = 4000
+    EX.treaty_tier = function() return "free" end
+    cm.get_faction = function()
+        return { treasury = function() return gold end,
+                 is_null_interface = function() return false end,
+                 is_dead = function() return false end }
+    end
+    EX.bonds = {
+        { side = "b", fac = "house_f", p = 2000, c = 40, at = 11, late = 0 },
+        { side = "l", fac = "house_g", p = 3000, c = 60, at = 14, late = 0 },
+    }
+    local sent = {}
+    EX.mp_send = function(op, arg) sent[#sent + 1] = op .. "/" .. tostring(arg) end
+    EX.draw_bond_row(BD[4], 4)
+    local live, ltip = bd(4), find_uicomponent(BD[4], "btn_buy").tip
+    EX.row_click("btn_buy", EX.ROW .. "_bd4")
+    gold = 100
+    EX.draw_bond_row(BD[4], 4)
+    local poor, ptip = bd(4), find_uicomponent(BD[4], "btn_buy").tip
+    EX.row_click("btn_buy", EX.ROW .. "_bd4")
+    EX.mp_send = real_send_b
+    print("bd_cash live=" .. live .. " tip=" .. us(ltip) .. " poor=" .. poor .. " ptip=" .. us(ptip)
+        .. " sent=" .. table.concat(sent, ","))
+    EX.treaty_tier, cm.get_faction, EX.bonds = tier, gf, keep
+end
 -- THE OPENER: the 2000g loan falls due next turn (at = 11 on turn 10); nothing when none does.
 -- A BOND due next turn and a LOAN at war with you due next turn are both left out: the bond is
 -- money coming in, and the loan waits for peace.

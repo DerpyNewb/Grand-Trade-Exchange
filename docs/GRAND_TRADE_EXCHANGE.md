@@ -9,9 +9,9 @@ This is the **reference for what shipped**.
 | | |
 |---|---|
 | Pack | `Modding Files/Modpacks/derpy_zharr_exchange.pack` |
-| Size / md5 | 1,733,633 B / `c58588eb` (2026-09-30: contracts, the index, bonds and loans, the logic-sweep fixes, who caused a trade disruption with the located bulletin, the 09-30 fault fixes, the Houses/Deals sub-tabs, the index opening on load, No gold on the index and house Buy, and themed funds on the Funds tab with the listed fund in yellow, member counts and a Listing footer - §12, §11.1, §17, §18; deployed to the Workshop folder and the restore overlay, byte-verified; **uploaded to Steam 2026-09-30 23:48**, manifest 7189675962742021229). Uploaded several times since: the 2026-10-21 essential-goods build `0865835e` went up the same day as `7DA8DCED` with the multiplayer fixes. **Current build: 3,506,239 B / `66a28adf`, uploaded 2026-10-29** (manifest 8990950793593854721, the hub v7 copy); the Modpacks and Workshop-folder copies match |
+| Size / md5 | 1,733,633 B / `c58588eb` (2026-09-30: contracts, the index, bonds and loans, the logic-sweep fixes, who caused a trade disruption with the located bulletin, the 09-30 fault fixes, the Houses/Deals sub-tabs, the index opening on load, No gold on the index and house Buy, and themed funds on the Funds tab with the listed fund in yellow, member counts and a Listing footer - §12, §11.1, §17, §18; deployed to the Workshop folder and the restore overlay, byte-verified; **uploaded to Steam 2026-09-30 23:48**, manifest 7189675962742021229). Uploaded several times since: the 2026-10-21 essential-goods build `0865835e` went up the same day as `7DA8DCED` with the multiplayer fixes. Then `66a28adf`, uploaded 2026-10-29 (manifest 8990950793593854721, the hub v7 copy). **Current build: 3,509,146 B / `1a57956f`, uploaded 2026-11-26** (manifest 8761372727737278515): public order halved, bonds at 4% and cashing a bond in early; the Modpacks and Workshop-folder copies match |
 | Rows | 681 DB across 10 tables, plus 1,776 loc = 2,457 (2026-09-30). `--check` on 2026-10-21: 1,747 DB across the same 10 tables, plus 6,142 loc, almost all of the growth being the 41 Resource Overhaul goods' rows |
-| Runtime | `script/campaign/mod/zzz_derpy_chd_exchange.lua`, 14,880 lines and 505 `function EX.*` definitions in the build uploaded 2026-10-29 (earlier 15,169 lines, 488 `EX.*` functions, 855 `EX.*` names in all, every one read: `check_no_orphans`) |
+| Runtime | `script/campaign/mod/zzz_derpy_chd_exchange.lua`, 14,953 lines and 507 `function EX.*` definitions in the build uploaded 2026-11-26 (earlier 15,169 lines, 488 `EX.*` functions, 855 `EX.*` names in all, every one read: `check_no_orphans`) |
 | Races | 8 covered, of the game's 28 cultures (27 vanilla since game update 9.0 added Nagash's Undead Legions, plus the Southern Realms) |
 | Workshop | *Derpy's Grand Trade Exchange*, item 3798516851. In game it is still the Zharr Exchange |
 | Hard dependency | none |
@@ -562,13 +562,17 @@ long as you keep paying the carry.
 | Iron | +4 armour, all armies | Golden Idols | +2 hero capacity |
 | Carved Obsidian | +10 winds of magic reserve | Tusks | +4 research points |
 | Marble, Timber | -6% construction cost | Exotic Animals | +10% Labour per battle * |
-| Wine, Spices, Dwarf Beer | +4 public order | Medicinal Plants, Salt | +6% replenishment |
+| Wine, Spices, Dwarf Beer | +2 public order | Medicinal Plants, Salt | +6% replenishment |
 | Gemstones, Dyes, Elven Trinkets | +6% trade tariffs | Furs | +6% movement range |
 | | | Pottery | -6% recruit cost |
 
 \* Chaos Dwarfs only. The other seven races have no Labour pool, so `boon_over` swaps Exotic
-Animals to +4 public order for them; otherwise the bundle applies, the effect moves nothing,
+Animals to +2 public order for them; otherwise the bundle applies, the effect moves nothing,
 and the panel advertises a number that never arrives.
+
+**Public order was halved on 2026-11-26** (Workshop report, Prime Strategus): the base went from 2
+to 1, so a stockpile grants +1/+2/+3 and an offering +2. At +2/+4/+6 a player holding all three
+goods at level 3 drew +18 public order in every province from the warehouse alone.
 
 **The Held cell says how far the next level is** (`EX.hold_tip`, 2026-09-25). Each Trade row's
 `row_hold` carries its own tooltip under the column's. The body is one of "No stockpile bonus
@@ -2180,12 +2184,26 @@ loans (`EX.bond_at`).
 
 | Row | Bond | Per turn | Rate | Due | Button |
 |---|---|---|---|---|---|
-| issue | Borrows 3000g for 8 turns | +60g | 2.0% | in 8 turns | Lend; greyed Full / No gold |
-| loan offer | Lends 2000g for 5 turns | -40g | 2.0% | in 5 turns | Borrow; greyed Full |
-| your bond | Owes you 3000g | +60g, `-` after the last payment | 2.0%, `-` once matured | in N turns / next turn / overdue | greyed: Paying, Behind, At war |
-| your loan | You owe 2000g | -40g | 2.0% | the same | greyed: Paying, At war |
+| issue | Borrows 3000g for 8 turns | +120g | 4.0% | in 8 turns | Lend; greyed Full / No gold |
+| loan offer | Lends 2000g for 5 turns | -80g | 4.0% | in 5 turns | Borrow; greyed Full |
+| your bond | Owes you 3000g | +120g, `-` after the last payment | 4.0%, `-` once matured | in N turns / next turn / overdue | Cash in; greyed: Cash in (the house is short), Paying, Behind, At war |
+| your loan | You owe 2000g | -80g | 4.0% | the same | greyed: Paying, At war |
 
-Only an offer's button sends `bond/<k>`; a status or a name click sends nothing. Footer 1 counts
+An offer's button sends `bond/<k>`, and a bond's live Cash in sends `bcash/<i>`, its index in
+`EX.bonds`; a status or a name click sends nothing. The click asks `EX.bond_cells` again, since a
+greyed button can still deliver one.
+
+**Cashing in early** (2026-11-26, Workshop report, Liseq: lent gold is gold you cannot reach).
+`EX.bond_cash_quote(x, turn)` is the one price, shown and charged: the house repays `p + late`
+less `floor((1 - windup) x c x (at - turn) + 0.5)`, so half the payments still to come on the
+default preset and a quarter on Easy. Cashing in therefore always pays less than waiting would.
+Refusals: `nobond` (a loan, or a bad index), `gone`, `war`, `due` (matured: nothing left to
+cash, `EX.pay_bonds` collects it), `fee` (the fee would take everything), `poor` (`ai_gold` on and
+the house's treasury is under the payout; the button greys "Cash in" and names the sum). The
+tooltip reads "Take Ng now instead of Mg over T turns", M being `p + late + c x (at - turn)`. If
+`house_cash_max` cuts the payment short, the position becomes arrears (`p = 0`, `c = 0`,
+`at = turn`, `late` = the rest) and `EX.pay_bonds` collects it like any other. Op `bcash`, applied
+as the sender. Loans cannot be repaid early. Footer 1 counts
 the offers and each side open, or says new ones are switched off; footer 2 gives the net a turn
 (leaving out a position at war with you or past its last payment) and the death rule, or, with
 nothing open, what a bond and a loan are. The opener's tooltip adds "Ng of loans falls due at the
@@ -2301,7 +2319,7 @@ numeric knobs *and* the sixteen system switches.
 | `fwd_turns` | 10 | 10 | 10 | 10 |
 | `bond_max` | 3 | 2 | 2 | 1 |
 | `bond_turns` | 10 | 10 | 10 | 10 |
-| `bond_rate` | 0.02 | 0.02 | 0.02 | 0.02 |
+| `bond_rate` | 0.04 | 0.04 | 0.04 | 0.04 |
 | `pos_step` | 6 | 4 | 3 | 2 |
 | rent / tithe | **off** | on | on | on |
 | `world_scarcity` | **off** | on | on | on |
@@ -2354,7 +2372,9 @@ trip; a campaign already frozen above 10 keeps its value.
 **War bonds added four (2026-09-29):** `ai_bonds` "Houses offer bonds and loans" (on in every
 preset; off stops new offers only), `bond_max` "Bond and loan offers per turn" (0-3 a side, which
 with `EX.BOND_OPEN_MAX` is also the Bonds page's row pool), `bond_turns` "Longest bond, in turns"
-(4-20) and `bond_rate` "Bond payment per turn" (0.01-0.05).
+(4-20) and `bond_rate` "Bond payment per turn" (0.01-0.10 since 2026-11-26, default 0.04 in every
+preset; it was 0.01-0.05 and 0.02). Frozen like every economic value, so a campaign started before
+then keeps 2%.
 
 **The Features section holds four kill-switches and two permissions** (`feat_deep_history`,
 `feat_demand_shocks`, `feat_appetite_drift`, `feat_orders`, plus `allow_uncommercial` and
@@ -3083,8 +3103,10 @@ Every constant is a guess: `WORLD_STOCK_TURNS`, `world_gain`, `world_cash_max`, 
 - **A dead member reads at `windup x EX.price`, and a mid-turn reprice collapses a dead house's
   price** before the round's removal pass. Share settlement has the same exposure and the index
   follows it rather than keeping a price of its own.
-- **Bonds: no early repayment, and a house's stance does not move with its bonds** (spec §7). A
-  missed payment is arrears for as long as the house lives; nothing short of its death defaults.
+- **Loans: no early repayment, and a house's stance does not move with its bonds** (spec §7). A
+  bond can be cashed in early since 2026-11-26 (§12, The Bonds page); a loan still cannot be paid
+  off. A missed payment is arrears for as long as the house lives; nothing short of its death
+  defaults.
 - **A bond at war with you still shows its payment** in the Per turn column, though nothing is
   paid until peace. The status button says At war and the footer's net leaves it out.
 - **Which house counts as "at war" for posting is `faction:at_war()`**, CA's own answer. Whether
@@ -3136,11 +3158,11 @@ Exchange.
 
 `CampaignUI.TriggerCampaignScriptEvent(faction_cqi, event_id)` raises `UITrigger` on every
 machine; both arguments or neither. The op rides in the id as `zx1|<op>|<arg>`, the faction on
-the cqi. Ten ops now: `buy`, `sell`, `offer`; `ord` (place) and `ordx` (cancel), added 2026-09-10 for
+the cqi. Eleven ops now: `buy`, `sell`, `offer`; `ord` (place) and `ordx` (cancel), added 2026-09-10 for
 limit and stop orders; `deal`, added with the Deals page, which carries only the deal's list
 index - see "The Deals page, built per human" below; `fwd`, `idx` and `bond` for forward
 contracts, the index and themed funds, and bonds (2026-09-29/30, below); and `intro`, the
-introduction's seen-flag (2026-10-21). All well inside MCT's 100-character
+introduction's seen-flag (2026-10-21); and `bcash`, cashing a bond in early (2026-11-26). All well inside MCT's 100-character
 convention. `ordx` sends
 the whole packed order (`res,side,cmp,rung`) rather than a list index: the list is per-player and
 every machine holds the same one, so an index would *usually* land on the right row, and
