@@ -126,10 +126,6 @@ EX.store = SAVED
 -- Build the panel by hand, the way EX.build_panel would, then let EX.layout do the work.
 PANEL = comp(EX.PANEL, ROOT)
 HOLDER = comp("rows_holder", PANEL)
-for _, n in ipairs({ EX.NAV_PAGE, EX.MODE_BTN, EX.MODE_PREV, EX.HELP_BTN, "close_button",
-                     "footer_text", "footer_text2", "title" }) do
-    comp(n, PANEL)
-end
 for hid in pairs(EX.TIP_CELL) do comp(hid, PANEL) end
 for _, m in ipairs(EX.MODES) do comp(EX.tab_name(m), PANEL) end
 -- EVERY REMAINING PANEL CHILD ANY VIEW NAMES. The list above is what build_panel creates
@@ -169,7 +165,6 @@ EX.screen = function() return 1600, 900 end
 -- tools/_scroll_harness.lua measures the list; this file measures where EX.layout puts the
 -- rows, with EX.list_key set by hand for a built list and nil for none.
 EX.ensure_list = function() end
-EX.built = true
 EX.place_button = function() end
 local REAL_REFRESH = EX.refresh_panel      -- for the one scene that asks the real one
 EX.refresh_panel = function() end
@@ -181,64 +176,15 @@ for i = 1, 41 do HOUSES[i] = "skv_clan_" .. (i < 10 and "0" or "") .. i end
 EX.houses = HOUSES
 EX.LAYER2 = {}
 
--- The row components, created once - exactly what EX.build_panel does, and the point is that
--- it does it ONCE, from the instrument list as it stood at build time.
-local function build_rows()
-    for _, res in ipairs(EX.instruments()) do
-        local name = EX.ROW .. "_" .. EX.short(res)
-        HOLDER:CreateComponent(name)
-        -- AND ITS CELLS. Until 2026-09-09 the rows were created empty, because every scene
-        -- here measured whether a ROW was visible and where it sat - never what one said. A
-        -- row with no cells cannot be asked, so a draw that wrote nothing into any of them
-        -- read as a clean pass. EX.ROW_CELLS is the row's own list, the same one EX.layout
-        -- hides against.
-        for _, cell in ipairs(EX.ROW_CELLS) do
-            HOLDER.kids[name]:CreateComponent(cell)
-        end
-    end
-    -- THE LEDGER'S OWN POOL, mirroring EX.build_panel's EX.ORDER_MAX loop exactly. Without
-    -- this the orders_p3 scene below would report visible=0 no matter what EX.layout does -
-    -- EX.row("ord1") finds nothing, so the whole placement loop skips every ledger row
-    -- silently, which is a worse failure than a wrong number: a passing "0 == 0" nobody asked
-    -- for.
-    for i = 1, EX.ORDER_MAX do
-        local name = EX.ROW .. "_ord" .. i
-        HOLDER:CreateComponent(name)
-        for _, cell in ipairs(EX.ROW_CELLS) do
-            HOLDER.kids[name]:CreateComponent(cell)
-        end
-    end
-    -- AND THE CONTRACTS PAGE'S, mirroring EX.build_panel's fw loop (2026-09-29).
-    for i = 1, EX.opt("fwd_max") + EX.FWD_OPEN_MAX do
-        local name = EX.ROW .. "_fw" .. i
-        HOLDER:CreateComponent(name)
-        for _, cell in ipairs(EX.ROW_CELLS) do
-            HOLDER.kids[name]:CreateComponent(cell)
-        end
-    end
-    -- AND THE INDEX'S ONE ROW, mirroring EX.build_panel (2026-09-29).
-    HOLDER:CreateComponent(EX.ROW .. "_idx")
-    for _, cell in ipairs(EX.ROW_CELLS) do
-        HOLDER.kids[EX.ROW .. "_idx"]:CreateComponent(cell)
-    end
-    -- AND THE THEMED FUNDS' ROWS, mirroring EX.build_panel's fd loop (2026-09-30).
-    for i = 2, EX.FUND_ROWS do
-        local name = EX.ROW .. "_fd" .. i
-        HOLDER:CreateComponent(name)
-        for _, cell in ipairs(EX.ROW_CELLS) do
-            HOLDER.kids[name]:CreateComponent(cell)
-        end
-    end
-    -- AND THE BONDS PAGE'S, mirroring EX.build_panel's bd loop (2026-09-29).
-    for i = 1, 2 * EX.opt("bond_max") + 2 * EX.BOND_OPEN_MAX do
-        local name = EX.ROW .. "_bd" .. i
-        HOLDER:CreateComponent(name)
-        for _, cell in ipairs(EX.ROW_CELLS) do
-            HOLDER.kids[name]:CreateComponent(cell)
-        end
-    end
+-- The row components, created once and by the shipped EX.build_panel, from the instrument list as it stands now: a pool
+-- mirrored here by hand would hide a pool cut short there. A row file's cells are EX.ROW_CELLS.
+HOLDER.CreateComponent = function(_, n)
+    if HOLDER.kids[n] then return end
+    local r = comp(n, HOLDER)
+    for _, cell in ipairs(EX.ROW_CELLS) do comp(cell, r) end
 end
-build_rows()
+EX.built = false
+EX.build_panel()
 
 local function report(tag, extra)
     -- What SHOULD be on screen right now, straight off the mode - the check compares the
@@ -294,10 +240,10 @@ do
     local at = true
     for i, h in ipairs(listed) do
         local r = HOLDER.kids[EX.ROW .. "_" .. EX.short(h)]
-        if not (r and r.vis and r.y == HOLDER.y + (i - 1) * EX.ROW_PITCH) then at = false end
+        if not (r and r.vis and r.y == HOLDER.y + (i - 1) * 34) then at = false end
     end
     print("houses_all_rows " .. #listed .. "," .. tostring(at) .. ","
-          .. tostring(HOLDER.h == #listed * EX.ROW_PITCH))
+          .. tostring(HOLDER.h == #listed * 34))
 end
 EX.list_key = nil
 
@@ -433,70 +379,23 @@ print("intro_once fresh=" .. tostring(seen_fresh)
     .. " arrived=" .. tostring(seen_arrived)
     .. " left=" .. tostring(seen_left))
 
--- ...AND THE DRAW, which is a separate question from the layout and was not asked until three
--- mutants walked. Coming in FROM the trade view is the case that matters: the introduction
--- borrows the very row components the commodity list uses, so a spare row it fails to hide is
--- a price left sitting under a paragraph.
-EX.mode = EX.MODE_TRADE
-EX.trade_page = 1
-EX.layout()
+-- ...AND THE DRAW: what each card was given to say and show. That it fits its box is preview_exchange.py's to find.
 EX.mode = EX.MODE_INTRO
 EX.layout()
-EX.draw_intro(PANEL, HOLDER)
-
-local shown, texted, empty_shown = 0, 0, 0
--- iconed: visible cell carrying an image. bare: cell deliberately put away for a paragraph
--- break. icon_x: where the first picture landed, -1 until one is seen.
-local iconed, bare, icon_x = 0, 0, -1
--- ASKED THE WAY THE CODE ASKS. Rows are keyed by commodity - EX.ROW .. "_" .. EX.short(res) -
--- not by slot index, so a loop over 1..MAX_ROWS finds nothing and reports a clean zero, which
--- is the shape of a check that passes because it looked in the wrong place.
-for _, res in ipairs(EX.mode_instruments()) do
-    local row = EX.row(HOLDER, res)
-    if row then
-        local cell = row.kids and row.kids["row_name"]
-        local pic = row.kids and row.kids["icon"]
-        if row.vis then
-            shown = shown + 1
-            -- PAINTED, LEFT UP, OR PUT AWAY - three states, and only the image path can tell
-            -- the first two apart. EX.ROW_LAYOUT_INTRO names the icon cell, so EX.layout has
-            -- already made every one of them visible: a draw that never touched them would
-            -- leave nineteen visible cells wearing whatever the trade view last painted.
-            if pic and pic.vis and pic.img then iconed = iconed + 1
-            elseif pic and not pic.vis then bare = bare + 1 end
-            -- AND WHERE the picture sits, RELATIVE TO ITS ROW. place() MoveTos to
-            -- row_x + offset, so the recorded x is absolute and wherever the panel happens
-            -- to be centred is in it. The offset is what the layout table states.
-            if pic and pic.vis and icon_x < 0 then icon_x = pic.x - row.x end
-            -- VISIBLE AND CARRYING TEXT ARE DIFFERENT QUESTIONS, the lesson the chart icon
-            -- taught: EX.layout shows every cell the view names, so visibility alone cannot
-            -- tell a drawn line from a row that was simply left up.
-            if cell and cell.vis and cell.text ~= "" then texted = texted + 1
-            else empty_shown = empty_shown + 1 end
-        end
+EX.draw_intro(PANEL)
+do
+    local want, heads, texts, pics, rows = #EX.intro_lines(), 0, 0, 0, 0
+    for i = 1, want do
+        local id = "intro_" .. i
+        local function up(n) local c = PANEL.kids[id .. n] return c and c.vis and c or nil end
+        if up("_head") and up("_head").text ~= "" then heads = heads + 1 end
+        if up("_l1") and up("_l1").text ~= "" then texts = texts + 1 end
+        if up("_icon") and up("_icon").img then pics = pics + 1 end
     end
+    for _, r in pairs(HOLDER.kids) do if r.vis then rows = rows + 1 end end
+    print("intro_draw want=" .. want .. " heads=" .. heads .. " texts=" .. texts .. " pics=" .. pics
+        .. " rows=" .. rows)
 end
--- HOW MANY OF THE LINES ARE MEANT TO CARRY TEXT. Two of them are deliberately empty - the
--- paragraph breaks either side of the body - so "no visible row may be blank" would be a
--- check that fails on correct code, and relaxing it to "some row has text" would pass on
--- eleven paragraphs missing out of twelve.
-local want, want_icon = 0, 0
-for _, l in ipairs(EX.intro_lines()) do
-    if l[1] ~= "" then want = want + 1 end
-    if l[2] then want_icon = want_icon + 1 end
-end
--- AND THE WIDTH THE PARAGRAPH ACTUALLY GOT. One cell is enough: they are all placed by
--- the same loop off the same table.
-local w = 0
-for _, res in ipairs(EX.mode_instruments()) do
-    local row = EX.row(HOLDER, res)
-    local cell = row and row.kids and row.kids["row_name"]
-    if cell and cell.vis and cell.w then w = cell.w break end
-end
-print("intro_draw shown=" .. shown .. " texted=" .. texted
-    .. " want=" .. want .. " width=" .. w .. " lines=" .. #EX.intro_lines()
-    .. " iconed=" .. iconed .. " bare=" .. bare .. " want_icon=" .. want_icon
-    .. " icon_x=" .. icon_x)
 
 -- ---------------------------------------------------------------- THE CHART'S OWN LABELS
 -- Laying the chart out proves its cells are placed and hidden. It says nothing about what
@@ -511,12 +410,11 @@ local function report_chart(tag)
     local filled = 0
     for _, n in ipairs(CHART_CELLS) do
         local c = PANEL.kids[n]
-        if c and c.text ~= "" then filled = filled + 1 end
+        if c and c.vis and c.text ~= "" then filled = filled + 1 end
     end
     local ic = PANEL.kids["chart_icon"]
     print(tag .. " filled=" .. filled
-        .. " icon=" .. ((ic and ic.vis and ic.img) and 1 or 0)
-        .. " title=" .. ((PANEL.kids["chart_title"] or {}).text ~= "" and 1 or 0))
+        .. " icon=" .. ((ic and ic.vis and ic.img) and 1 or 0))
 end
 
 EX.mode = EX.MODE_TRADE
@@ -555,9 +453,8 @@ EX.draw_chart()
 report_chart("chart_none")
 
 -- ---------------------------------------------------------------------- THE ORDER TICKET
--- Same page, same draw_chart(), seven more panel-level cells with the same stale-text fault
--- class as the axis labels just above. What makes this different is that FIVE of the seven
--- are BUTTONS with a hover state, and a blank that only reaches "standard" - skipping the
+-- Same page, same draw_chart(), and the same stale-text fault class as the axis labels just above.
+-- What makes this different is that ten of these are BUTTONS with a hover state, and a blank that only reaches "standard" - skipping the
 -- dual write EX.TWO_STATE_CELLS and set_text exist for - leaves "hover" still showing the
 -- last commodity's numbers. c.text alone (a single scalar) cannot see that, which is why
 -- comp() above now tracks c.states per state name.
@@ -578,9 +475,9 @@ local function ticket_any_texted(name)
     return (c.text or "") ~= ""
 end
 
--- CHOSEN: all seven must carry text in EVERY state a two-state cell has, not just the one
--- SetStateText happened to leave current - AND all seven must be VISIBLE. report()'s own
--- pstale cannot stand in for that second half: these seven are named by
+-- CHOSEN: every part must carry text in EVERY state a two-state cell has, not just the one
+-- SetStateText happened to leave current - AND be VISIBLE. report()'s own
+-- pstale cannot stand in for that second half: these are named by
 -- EX.PANEL_LAYOUT_CHART whether or not anything is selected, so pstale (visible AND NOT
 -- WANTED by this page) reads 0 whichever way clear_ticket()'s SetVisible(false) call goes -
 -- it has nothing to say about a component this page legitimately owns.
@@ -596,7 +493,7 @@ end
 -- NOTHING CHOSEN: ANY state still carrying text counts against the blank pass - a cell
 -- cleared in "standard" alone but still hover-lit from the last commodity is still telling
 -- the player something - and now NONE may still be visible either. A component blanked but
--- left showing is seven empty buttons sitting under "No commodity chosen" inviting a click
+-- left showing is ten empty buttons sitting under "No commodity chosen" inviting a click
 -- that silently does nothing (the ticket_click guard eats it, but nothing on screen says so).
 EX.selected = nil
 EX.draw_chart()
@@ -613,23 +510,7 @@ end
 report("ticket_p2", " text=" .. ticket_full .. " blank=" .. ticket_blank
     .. " shown=" .. ticket_shown .. " shown_none=" .. ticket_shown_none)
 
--- THE SAME TICKET ON THE LEDGER PAGE. It was drawn ONLY by EX.draw_chart and named ONLY by
--- EX.PANEL_LAYOUT_CHART until 2026-09-10, so with deep_history off there was no chart page,
--- no draw call and no ticket - on a page whose own empty-state line told the player to go
--- and set one under its chart. EX.draw_ticket is the extracted, top-level draw both pages
--- call; this drives it the way the ledger page does.
 EX.selected = CRES
-EX.trade_page = 3
-EX.layout()
-EX.draw_ticket(PANEL, CRES)
-local t3_text, t3_shown = 0, 0
-for _, n in ipairs(EX.TICKET_CELLS) do
-    if ticket_all_texted(n) then t3_text = t3_text + 1 end
-    local c = PANEL.kids[n]
-    if c and c.vis then t3_shown = t3_shown + 1 end
-end
-print("ticket_p3 text=" .. t3_text .. " shown=" .. t3_shown)
-
 -- AND WITH THE SWITCH OFF IT IS NOT ON SCREEN AT ALL. The chart page answers to deep_history,
 -- not to the orders switch, so with orders off the ticket used to sit there fully drawn and
 -- fully live while the ledger page holding the only Cancel button no longer existed. The
@@ -721,6 +602,10 @@ EX.mode = EX.MODE_TRADE
 -- Two offers and three open contracts, one per status the button can show: Ready (the player
 -- holds the goods), Short (the treasury read fails here, so the gold cannot be shown) and At
 -- war. Turn 10: the first contract is due on 11, "next turn".
+-- A card's own line, without the quiet colour the draw gives every one (tools/preview_exchange.py checks the colour).
+local function line_of(row)
+    return (string.gsub(string.gsub(cell(row, "row_trend"), "%%[%%[col:ui_font_faded_grey_beige%%]%%]", ""), "%%[%%[/col%%]%%]$", ""))
+end
 local function us(s) return (string.gsub(tostring(s), " ", "_")) end
 EX.mode = EX.MODE_DEALS
 EX.snap = { ai_deals = true, ai_forwards = true }
@@ -749,8 +634,8 @@ local v1 = EX.view()
 local foot1a, foot1b = EX.deals_footer()
 EX.sub_click(2)
 print("fwd_nav pages=" .. pg_on .. "/" .. pg_off .. "/" .. pg_open .. " view1=" .. v1
-    .. " view2=" .. EX.view() .. " nav=" .. EX.nav_label()
-    .. " pointer=" .. tostring(string.find(foot1b, "Contracts tab", 1, true) ~= nil))
+    .. " view2=" .. EX.view()
+    .. " foot=" .. us(foot1a) .. "/" .. tostring(foot1b))
 report("contracts_p2")
 -- WHAT THE SLOTS DRAW: label and greyed-or-live per slot, or hidden. Deals has two sections,
 -- so the third slot - placed, because the bonds page shares this layout - must be hidden.
@@ -760,7 +645,8 @@ local function subs()
         local c = PANEL.kids[EX.sub_name(i)]
         t[#t + 1] = c.vis and (us(c.text) .. ":" .. (c.disabled and "off" or "on")) or "hidden"
     end
-    return table.concat(t, ",")
+    local on = PANEL.kids["sub_on"]
+    return table.concat(t, ",") .. "/" .. (on.vis and us(on.text) or "hidden")
 end
 EX.draw_sections(PANEL)
 print("sub_draw contracts=" .. subs())
@@ -775,7 +661,7 @@ for k = 1, 6 do
 end
 local function fw(k)
     local b = find_uicomponent(FW[k], "btn_buy")
-    return us(cell(FW[k], "row_trend")) .. "/" .. us(cell(FW[k], "row_hold")) .. "/"
+    return us(line_of(FW[k])) .. "/" .. us(cell(FW[k], "row_hold")) .. "/"
         .. us(b.text) .. "/" .. us(b.states.hover) .. "/" .. tostring(b.disabled)
 end
 print("fwd_draw o1=" .. fw(1) .. " o2=" .. fw(2) .. " c1=" .. fw(3) .. " c2=" .. fw(4)
@@ -839,7 +725,7 @@ EX.set_index_units(10)
 EX.house_page = 1
 EX.sub_click(2)
 local irows = EX.mode_instruments()
-print("idx_nav view=" .. EX.view() .. " nav=" .. EX.nav_label() .. " rows=" .. #irows
+print("idx_nav view=" .. EX.view() .. " rows=" .. #irows
     .. " first=" .. irows[1] .. " second=" .. tostring(irows[2]))
 report("index_p")
 local IR = HOLDER.kids[EX.ROW .. "_idx"]
@@ -853,10 +739,10 @@ local function ib(r, n)
 end
 print("idx_row name=" .. us(cell(IR, "row_name")) .. " price=" .. cell(IR, "row_price")
     .. " div=" .. cell(IR, "row_sell") .. " divmodel=+" .. EX.index_dividend_lot("cc")
-    .. " share=" .. us(cell(IR, "row_supply")) .. " held=" .. us(cell(IR, "row_hold"))
+    .. " line=" .. us(line_of(IR)) .. " held=" .. us(cell(IR, "row_hold"))
     .. " buy=" .. ib(IR, "btn_buy") .. " sell=" .. ib(IR, "btn_sell")
     .. " spark=" .. tostring(find_uicomponent(IR, "spark").vis)
-    .. " icon=" .. tostring(find_uicomponent(IR, "icon").vis))
+    .. " icon=" .. tostring(find_uicomponent(IR, "icon").img))
 -- EVERY MEMBER ROW: the house's numbers, and no button left on screen.
 local shown_btn = 0
 for i = 2, #irows do
@@ -869,8 +755,7 @@ end
 local M1 = EX.row(HOLDER, irows[2])
 print("idx_member name=" .. cell(M1, "row_name") .. " price=" .. cell(M1, "row_price")
     .. " share=" .. cell(M1, "row_supply") .. " buttons=" .. shown_btn)
-local if1, if2 = EX.index_footer()
-print("idx_foot l1=" .. us(if1) .. " l2=" .. us(if2))
+print("idx_foot l1=" .. us(EX.index_footer()))
 -- UNDER THE WAR LOCK Buy greys and says Closed; with less than a lot held, Sell greys.
 EX.market_closed = function() return HOUSES[1] end
 EX.set_index_units(0)
@@ -914,9 +799,8 @@ EX.store[EX.SAVE_INDEX .. "cc"] = nil
 EX.culture_cache = { player = "cc", [HOUSES[1]] = "cc" }
 EX.index_sync(true)
 EX.draw_index_row(IR)
-local nf1 = EX.index_footer()
 print("idx_none buy=" .. ib(IR, "btn_buy") .. " rows=" .. #EX.mode_instruments()
-    .. " l1=" .. us(nf1))
+    .. " line=" .. us(line_of(IR)))
 EX.store[EX.SAVE_INDEX .. "cc"] = nil
 EX.set_index_units(0)
 EX.house_gone, EX.price, EX.culture_cache = real_gone_i, real_price_i, real_cult_i
@@ -963,10 +847,9 @@ print("fund_rows n=" .. #frows .. " max=" .. EX.MAX_ROWS .. " a=" .. frows[1] ..
 local IRF = HOLDER.kids[EX.ROW .. "_idx"]
 local FD2 = HOLDER.kids[EX.ROW .. "_fd2"]
 local FD3 = HOLDER.kids[EX.ROW .. "_fd3"]
-local il1 = EX.draw_funds(HOLDER)
-print("fund_ifoot l1=" .. us(il1))
+EX.draw_funds(HOLDER)
 print("fund_row idx=" .. us(cell(IRF, "row_name")) .. " name=" .. us(cell(FD2, "row_name"))
-    .. " ishare=" .. us(cell(IRF, "row_supply")) .. " share=" .. us(cell(FD2, "row_supply"))
+    .. " iline=" .. us(line_of(IRF)) .. " line=" .. us(line_of(FD2))
     .. " div=" .. cell(FD2, "row_sell") .. " buy=" .. ib(FD2, "btn_buy")
     .. " tip=" .. us(find_uicomponent(FD2, "row_name").tip)
     .. " house=" .. us(cell(FD3, "row_name")))
@@ -976,17 +859,17 @@ local g = EX.mode_instruments()
 local gm = {}
 for i = 4, #g do gm[#gm + 1] = g[i] end
 print("fund_goods n=" .. #g .. " sel=" .. EX.fund_sel .. " members=" .. table.concat(gm, ","))
-local gl1, gl2 = EX.draw_funds(HOLDER)
+local gl1 = EX.draw_funds(HOLDER)
 local GM = EX.row(HOLDER, "res_rom_lead")
 print("fund_gm name=" .. us(cell(GM, "row_name")) .. " price=" .. cell(GM, "row_price")
     .. " div=" .. cell(GM, "row_sell") .. " share=" .. cell(GM, "row_supply")
     .. " buttons=" .. tostring(find_uicomponent(GM, "btn_buy").vis)
     .. " sel=" .. us(cell(FD2, "row_name")))
-print("fund_gfoot l1=" .. us(gl1) .. " l2=" .. us(gl2))
+print("fund_gfoot l1=" .. us(gl1))
 EX.row_click("row_name", EX.ROW .. "_fd3")
 local hh = EX.mode_instruments()
-local _hl1, hl2 = EX.draw_funds(HOLDER)
-print("fund_hfund n=" .. #hh .. " sel=" .. EX.fund_sel .. " l1=" .. us(_hl1) .. " l2=" .. us(hl2))
+EX.draw_funds(HOLDER)
+print("fund_hfund n=" .. #hh .. " sel=" .. EX.fund_sel)
 -- THE CLICK: a fund's Buy sends its id; the index's does not; a member's sends nothing.
 local FSENT = {}
 local real_send_f = EX.mp_send
@@ -1048,7 +931,7 @@ local bpg_open = #EX.house_extra_pages()
 EX.house_page = EX.HOUSE_BONDS_PAGE
 local bgone = EX.view()
 EX.bonds = {}
-local bgone2 = EX.view() .. "/" .. EX.nav_label() .. "/" .. tostring(EX.on_bonds())
+local bgone2 = EX.view() .. "/" .. tostring(EX.on_bonds())
 -- THE LOCKED SLOT: greyed, and its tooltip is the reason rather than an invitation.
 EX.draw_sections(PANEL)
 local lock_tip = PANEL.kids[EX.sub_name(3)].tip
@@ -1066,14 +949,15 @@ EX.draw_sections(PANEL)
 print("sub_draw trade=" .. subs())
 -- A VIEW WITH NO SECTIONS hides all three slots (Trade has its own since 2026-10-01).
 EX.mode = EX.MODE_STATS
+EX.layout()
 EX.draw_sections(PANEL)
 print("sub_draw stats=" .. subs())
 EX.mode = EX.MODE_HOUSES
+EX.layout()
 print("bd_nav pages=" .. bpg_on .. "/" .. bpg_off .. "/" .. bpg_open .. " view=" .. EX.view()
-    .. " nav=" .. EX.nav_label() .. " gone=" .. bgone .. "/" .. bgone2
+    .. " gone=" .. bgone .. "/" .. bgone2
     .. " rows=" .. #EX.mode_instruments()
-    .. " lay=" .. tostring(EX.panel_layout() == EX.PANEL_LAYOUT_DEALS) .. "/"
-    .. tostring(EX.row_layout() == EX.ROW_LAYOUT_DEALS))
+    .. " lay=" .. tostring(EX.row_layout() == EX.ROW_LAYOUT_DEALS))
 report("bonds_p")
 local real_tier_b, real_gf_b = EX.treaty_tier, cm.get_faction
 EX.treaty_tier = function(f) return (f == "house_g") and "war" or "free" end
@@ -1091,7 +975,7 @@ for k = 1, 7 do
 end
 local function bd(k)
     local b = find_uicomponent(BD[k], "btn_buy")
-    return us(cell(BD[k], "row_trend")) .. "/" .. cell(BD[k], "row_price") .. "/"
+    return us(line_of(BD[k])) .. "/" .. cell(BD[k], "row_price") .. "/"
         .. cell(BD[k], "row_sell") .. "/" .. us(cell(BD[k], "row_hold")) .. "/"
         .. us(b.text) .. "/" .. us(b.states.hover) .. "/" .. tostring(b.disabled)
 end
@@ -1163,14 +1047,14 @@ EX.bonds[#EX.bonds + 1] = { side = "b", fac = "house_g", p = 700, c = 14, at = 1
 EX.treaty_tier = function(f) return (f == "house_g") and "war" or "free" end
 EX.refresh_button_tip()
 print("bd_news due=" .. tostring(string.find(ROOT.kids[EX.BUTTON].tip or "",
-    "2000g of loans falls due at the start of next turn.", 1, true) ~= nil))
+    "2,000 gold of loans falls due at the start of next turn.", 1, true) ~= nil))
 EX.treaty_tier = real_tier_b
 for _, x in ipairs(EX.bonds) do x.at = 12 end
 EX.refresh_button_tip()
 print("bd_news quiet=" .. tostring(string.find(ROOT.kids[EX.BUTTON].tip or "",
     "loans", 1, true) == nil))
 -- THE MOST ROWS THE PAGE CAN ASK FOR: bond_max offers a side and EX.BOND_OPEN_MAX open a side.
--- check_layout compares it with the pool EX.build_panel's own loop creates.
+-- Compared with the pool the shipped EX.build_panel made.
 EX.bond_offers, EX.bonds = {}, {}
 for _, side in ipairs({ "l", "b" }) do
     for i = 1, EX.opt("bond_max") do
@@ -1181,8 +1065,13 @@ for _, side in ipairs({ "l", "b" }) do
         EX.bonds[#EX.bonds + 1] = { side = side, fac = "house_c", p = 1000, c = 20, at = 20, late = 0 }
     end
 end
-print("bd_pool rows=" .. #EX.mode_instruments() .. " bond_max=" .. EX.opt("bond_max")
-    .. " open_max=" .. EX.BOND_OPEN_MAX)
+EX.list_key = "built"
+local bd_made = 0
+for n in pairs(HOLDER.kids) do
+    if string.sub(n, 1, #EX.ROW + 3) == EX.ROW .. "_bd" then bd_made = bd_made + 1 end
+end
+print("bd_pool rows=" .. #EX.mode_instruments() .. " pool=" .. bd_made)
+EX.list_key = nil
 EX.bond_offers, EX.bonds = {}, {}
 EX.snap = nil
 EX.house_page = 1
@@ -1214,7 +1103,8 @@ local function offer_row(tag, res)
     local function u(s) return (string.gsub(tostring(s), " ", "_")) end
     print(tag .. " cost=" .. u(cell(r, "row_price")) .. " status=" .. u(cell(r, "row_hold"))
         .. " btn=" .. u(b.states.standard) .. "/" .. u(b.states.hover)
-        .. " off=" .. tostring(b.disabled) .. " tip=" .. u(string.sub(b.tip or "", 1, 14)))
+        .. " off=" .. tostring(b.disabled) .. " tip=" .. u(string.sub(b.tip or "", 1, 14))
+        .. " shown=" .. tostring(b.vis))
 end
 offer_row("offer_tithe_short", "res_rom_iron")     -- tithe of 90, 50 held
 HOLD.res_rom_iron = 120
@@ -1223,11 +1113,25 @@ offer_row("offer_ready", "res_gems")               -- no tithe on gems: the ordi
 offer_row("offer_short", "res_spices")
 EX.offer_until = { res_gems = 13 }
 offer_row("offer_active", "res_gems")
-local _, tf2 = EX.offer_footer()
-print("offer_footer tithe=" .. tostring(string.find(tf2, "demands 90") ~= nil))
+-- A TITHE STANDS ON ITS OWN CARD above the list, and the rail says so.
+local TB = PANEL.kids["btn_tithe"]
+local function tithe_card(tag)
+    EX.layout()
+    EX.draw_tithe(PANEL)
+    EX.draw_rail(PANEL)
+    local function t(n) local c = PANEL.kids[n] return c.vis and us(c.text) or "hidden" end
+    print(tag .. " head=" .. t("tithe_head") .. " line=" .. t("tithe_line") .. " btn=" .. t("btn_tithe") .. "/"
+        .. us(TB.states.hover) .. "/" .. tostring(TB.disabled) .. " badge=" .. t("badge_offer"))
+end
+EX.offer_until = {}
+local real_locked = EX.tab_locked
+EX.tab_locked = function() return nil end      -- no race is bound here, and an uncovered one has no altar
+tithe_card("tithe_pay")
+HOLD.res_rom_iron = 50
+tithe_card("tithe_short")
 EX.demand_res, EX.demand_tier, EX.demand_due = nil, nil, 0
-local _, nf2 = EX.offer_footer()
-print("offer_footer_none tithe=" .. tostring(string.find(nf2, "demands") ~= nil))
+tithe_card("tithe_none")
+EX.tab_locked = real_locked
 EX.held, EX.offer_until = real_held, {}
 EX.mode = EX.MODE_TRADE
 
@@ -1239,11 +1143,11 @@ local SROW = comp("sell_row", HOLDER)
 local SBTN = comp("btn_sell", SROW)
 SBTN:SetDisabled(true)
 EX.held = function() return 20 end
-EX.draw_sell(SBTN, "res_rom_iron")
+EX.draw_sell(SROW, SBTN, "res_rom_iron")
 local sell_open = tostring(SBTN.disabled) .. "/" .. tostring(SBTN.tip == EX.TIP_SELL)
     .. "/" .. tostring(SBTN.shader)
 EX.held = function() return 4 end
-EX.draw_sell(SBTN, "res_rom_iron")
+EX.draw_sell(SROW, SBTN, "res_rom_iron")
 local sell_short = tostring(SBTN.disabled) .. "/" .. tostring(SBTN.tip == EX.TIP_SELL_NONE)
     .. "/" .. tostring(SBTN.shader)
 EX.held, EX.buy_refusal = real_held, real_refusal_s
@@ -1275,7 +1179,7 @@ for i, l in ipairs(lit) do
     if l[1] == "Offerings" then offer_moved = string.sub(moved[i][2], 1, 8) end
 end
 EX.opt, EX.patron, EX.offerings_made = real_opt, real_patron, 0
-print("help_live n=" .. n_live .. " same=" .. same .. " rent=" .. rent_moved
+print("help_live n=" .. n_live .. " same=" .. same .. " rent=" .. us(rent_moved)
     .. " offer=" .. string.gsub(offer_moved, " ", "_"))
 
 -- THE HELD CELL'S TOOLTIP: below the first level, part way up, and at the top - and the rent
@@ -1298,7 +1202,7 @@ print("hold_tip low=" .. has(h_low, "^No stockpile bonus yet: 60 more for level 
     .. " mid=" .. has(h_mid, "level 2 of 3%%. 260 more for level 3%%.")
     .. " top=" .. has(h_top, "level 3 of 3: the most there is%%.")
     .. " boon=" .. has(h_low, "Level 2 grants %%+4 armour")
-    .. " rent=" .. has(h_low, "Rent 20g a turn%%.$")
+    .. " rent=" .. has(h_low, "Rent 20 gold a turn%%.$")
     .. " norent=" .. has(h_norent, "Rent"))
 
 -- THE OPENER'S NEWS. Two deals and a tithe on the board, then neither: the tooltip must name
@@ -1317,17 +1221,15 @@ print("button_news deals=" .. has(busy, "2 deals are waiting on the Deals tab")
     .. " tithe=" .. has(busy, "demands 90 .- within 2 turns%%.$")
     .. " quiet=" .. tostring(quiet == EX.the_name() .. "||" .. EX.TIP_OPEN_BODY))
 
--- THE PANEL GROWS WITH THE SCREEN (2026-09-24, spec
--- docs/superpowers/specs/2026-09-24-exchange-ui-scale-design.md). Everything above runs at
--- 1600x900, the small end, which is today's layout to the pixel. These scenes run the SAME
--- EX.layout at the far end and back, and read back where things landed. Built with .. rather
+-- THE PANEL GROWS WITH THE SCREEN (spec docs/superpowers/specs/2026-09-24-exchange-ui-scale-design.md). Everything
+-- above runs at 1600x900, the small end. These scenes run the SAME EX.layout at the far end and back; where every part
+-- lands, at four sizes, is preview_exchange.py's audit. Built with .. rather
 -- than string.format because this file is a Python format string - see the chart scene.
 local SCREENS = { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 1920, 1200 },
                   { 2560, 1440 }, { 3840, 2160 }, { 5120, 1440 }, { 2560, 1080 } }
 for _, s in ipairs(SCREENS) do
-    local box, pw, ph, rows = EX.fit(s[1], s[2])
-    print("fit_" .. s[1] .. "x" .. s[2] .. " box=" .. box .. " pw=" .. pw .. " ph=" .. ph
-        .. " rows=" .. rows)
+    local box, pw, ph = EX.fit(s[1], s[2])
+    print("fit_" .. s[1] .. "x" .. s[2] .. " box=" .. box .. " pw=" .. pw .. " ph=" .. ph)
 end
 
 EX.screen = function() return 3840, 2160 end
@@ -1337,66 +1239,34 @@ EX.house_page = 1
 EX.layout()
 report("far_p1")
 do
-    local px, py = PANEL.x, PANEL.y
-    local function rel(id)
-        local c = PANEL.kids[id]
-        return c.x - px, c.y - py, c.w or -1
-    end
-    local cx = rel("close_button")
-    local _, fy = rel("footer_text")
-    local hx, _, hw = rel("hdr_name")
-    local _, _, spw = rel("hdr_spark")
-    local _, _, tw = rel(EX.tab_name(EX.MODES[1]))
     local row = HOLDER.kids[EX.ROW .. "_" .. EX.short(HOUSES[1])]
-    print("far_geo pw=" .. tostring(PANEL.w) .. " ph=" .. tostring(PANEL.h)
-        .. " px=" .. px .. " py=" .. py .. " close_x=" .. cx .. " footer_y=" .. fy
-        .. " hdr_name_x=" .. hx .. " hdr_name_w=" .. hw .. " hdr_spark_w=" .. spw
-        .. " tab_w=" .. tw .. " row_name_x=" .. (row.kids["row_name"].x - px)
-        .. " divider_w=" .. tostring(row.kids["divider"].w) .. " rows=" .. EX.MAX_ROWS
-        .. " footer_w=" .. tostring(PANEL.kids["footer_text"].w)
+    print("far_geo pw=" .. tostring(PANEL.w) .. " ph=" .. tostring(PANEL.h) .. " px=" .. PANEL.x
+        .. " py=" .. PANEL.y .. " row_w=" .. tostring(row.w) .. " rows=" .. EX.MAX_ROWS
         .. " kids=" .. tostring(PANEL.kids_too) .. "/" .. tostring(HOLDER.kids_too) .. "/"
         .. tostring(row.kids_too))
 end
 
 -- AND BACK: a player who drops UI Scale with the panel open gets the small panel on the next
--- tab click, not a 1472px one on a 1600px screen.
+-- tab click, not one wider than the screen.
 EX.screen = function() return 1600, 900 end
 EX.house_page = 1
 EX.layout()
 report("near_again", " pw=" .. tostring(PANEL.w) .. " ph=" .. tostring(PANEL.h))
 
--- THE LARGE SIZE (2026-10-07): MCT's "ui_size". The layout is worked out for the screen at 3/4
--- and multiplied back up by 4/3, so on 1920x1080 it is the 1600x900 layout, zoomed. Every
--- component is parked at -1 first, so "placed outside the panel" counts only this pass.
+-- THE LARGE SIZE: MCT's "ui_size". The layout is worked out for the screen at 3/4 and multiplied back up by 4/3, so on
+-- 1920x1080 it is the 1600x900 layout, zoomed.
 EX.set_size("large")
 EX.screen = function() return 1920, 1080 end
 EX.house_page = 1
-for _, c in ipairs(ALL) do c.x, c.y = -1, -1 end
 EX.layout()
 report("large_p1")
 do
-    local px, py, pw, ph = PANEL.x, PANEL.y, PANEL.w, PANEL.h
-    local outside = 0
-    local function walk(c)
-        for _, k in pairs(c.kids) do
-            if k.vis and k.x ~= -1 and (k.x < px or k.y < py or k.x >= px + pw
-                                         or k.y >= py + ph) then
-                outside = outside + 1
-            end
-            if k.vis then walk(k) end
-        end
-    end
-    walk(PANEL)
     local r1 = HOLDER.kids[EX.ROW .. "_" .. EX.short(HOUSES[1])]
     local r2 = HOLDER.kids[EX.ROW .. "_" .. EX.short(HOUSES[2])]
-    local r20 = HOLDER.kids[EX.ROW .. "_" .. EX.short(HOUSES[20])]
-    print("large_geo pw=" .. tostring(pw) .. " ph=" .. tostring(ph) .. " px=" .. px
-        .. " py=" .. py .. " pitch=" .. (r2.y - r1.y) .. " span=" .. (r20.y - r1.y)
-        .. " row_w=" .. tostring(r1.w)
-        .. " row_h=" .. tostring(r1.h) .. " holder_h=" .. tostring(HOLDER.h)
-        .. " close_x=" .. (PANEL.kids["close_button"].x - px)
-        .. " footer_y=" .. (PANEL.kids["footer_text"].y - py)
-        .. " name_x=" .. (r1.kids["row_name"].x - px) .. " outside=" .. outside)
+    local r14 = HOLDER.kids[EX.ROW .. "_" .. EX.short(HOUSES[14])]
+    print("large_geo pw=" .. tostring(PANEL.w) .. " ph=" .. tostring(PANEL.h) .. " px=" .. PANEL.x
+        .. " py=" .. PANEL.y .. " pitch=" .. (r2.y - r1.y) .. " span=" .. (r14.y - r1.y)
+        .. " row_w=" .. tostring(r1.w))
 end
 
 -- AND ONLY WHERE IT FITS: Large on the 1600x900 floor would be 1227x981, so it stays Normal.

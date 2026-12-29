@@ -37,25 +37,25 @@ Full reference: [docs/GRAND_TRADE_EXCHANGE.md](docs/GRAND_TRADE_EXCHANGE.md).
 
 | | lines |
 |---|---:|
-| Python (`tools/`, including the sibling mods' generators the Exchange imports) | 45,451 |
-| Campaign and settings Lua (`Modding Files/pack/script/`) | 16,454 |
-| Lua test harnesses (`tools/_*_harness.lua`, 20 files) | 6,695 |
-| UI layouts (`.twui.xml`, 9 files) | 11,656 |
-| Generated DB and localisation (TSV) | 7,045 rows |
-| Documentation | 301 KB |
+| Python (`tools/`, including the sibling mods' generators the Exchange imports) | 48,610 |
+| Campaign and settings Lua (`Modding Files/pack/script/`) | 16,565 |
+| Lua test harnesses (`tools/_*_harness.lua`, 21 files) | 6,923 |
+| UI layouts (`.twui.xml`, 13 files) | 21,504 |
+| Generated DB and localisation (TSV) | 7,889 rows |
+| Documentation | 328 KB |
 
-The mod itself is 10 DB tables with 1,643 rows, 5,402 localisation strings, the Lua and
+The mod itself is 10 DB tables with 1,747 rows, 6,142 localisation strings, the Lua and
 the UI.
 
 ## What is generated, and what is not
 
-A 4,466-line XML UI file is not something you edit by hand twice. The data half of the mod
+An 8,248-line XML UI file is not something you edit by hand twice. The data half of the mod
 is emitted by `tools/gen_zharr_exchange.py`, which owns every price curve, every table row
 and every localised string, and generates:
 
 - the 10 DB table fragments and the loc, as TSV
 - the MCT settings Lua (a difficulty preset, 37 sliders and 29 switches)
-- and, via `gen_exchange_ui.py`, the seven Exchange `.twui.xml` files, with 738 GUIDs all
+- and, via `gen_exchange_ui.py`, the eleven Exchange `.twui.xml` files, with 1,584 GUIDs all
   allocated and paired by the generator, because a duplicate or mismatched GUID in that
   format is a silent non-draw with no error anywhere
 
@@ -78,21 +78,22 @@ way to import a module, and a runtime error inside a listener is dropped silentl
 log line. So the checks run outside the game instead.
 
 `--selftest` runs the shipped Lua file itself under a local Lua 5.1.5 against stubbed
-campaign interfaces, through the 20 harnesses in `tools/_*_harness.lua`:
+campaign interfaces, through the 21 harnesses in `tools/_*_harness.lua`:
 
 ```
 py tools/gen_zharr_exchange.py --selftest
 py tools/gen_exchange_ui.py --selftest
 ```
 
-It prints 87 groups of checks. Among them:
+It prints 82 groups of checks. Among them:
 
-- every one of the 882 `EX.*` names the script defines is read somewhere, so there are no orphans
+- every one of the 937 `EX.*` names the script defines is read somewhere, so there are no orphans
 - prices agree between the Python model and the Lua that ships
 - every view is one click from every other, the page arrows wrap and point the right way, and every view opens on its first page
-- every label fits its box: 32 headers measured against their neighbours, footers bounded at 118 characters, the widest price cell 8 of 10 characters
+- every page is drawn from the shipped Lua and measured in the game's own fonts: 105 scenes at each of two panel sizes, failing on text wider than its box, two parts on one spot, or a cell left over from another page
+- a row that remembers what it drew ends up the same as a full redraw, over 24 random walks through the panel
 - multiplayer paths route through the right entry points
-- the UI generator's 738 GUIDs are unique and hierarchy-paired
+- the UI generator's 1,584 GUIDs are unique and hierarchy-paired
 
 ## Notes for a reader
 
@@ -107,7 +108,9 @@ installed copy of the game to resolve icon paths against. They cache those into 
 [RPFM](https://github.com/Frodo45127/rpfm) running, since a `.pack` is a binary container
 that only RPFM writes. The generator runs above need neither RPFM nor a running game.
 Resource Overhaul's commodity icons are not published, so the selftest skips its check that
-they exist when it runs in a git clone.
+they exist when it runs in a git clone. The drawn pages and the redraw walks need TWUI Studio, whose
+licence keeps it out of this repository; without a `TWUI_Studio/` folder the selftest skips both and
+says so.
 
 **Some things here are deliberately load-bearing weirdness.** `read_vanilla_loc.py` reads the
 game's localisation with RPFM shut, because the format turned out to be zstd behind a `u32`
@@ -121,8 +124,11 @@ the project actually hit; [docs/CUSTOM_UI.md](docs/CUSTOM_UI.md) collects the UI
 ```
 tools/
   gen_zharr_exchange.py       the generator: all data, all rows, all strings
-  gen_exchange_ui.py          emits the seven Exchange .twui.xml files
+  gen_exchange_ui.py          emits the eleven Exchange .twui.xml files
   preview_exchange.py         renders views to PNG by running the shipped Lua headless
+  check_exchange_redraw.py    compares remembered rows with full redraws
+  check_mp_sim.py             plays the panel on simulated machines and fails on a desync
+  read_cuf.py                 reads the game's fonts, so text fit is measured, not guessed
   gen_resource_overhaul.py    the sibling mod's goods list, which the Exchange trades when
                               that mod is installed (with read_vanilla_db.py and
                               survey_resource_map.py, which it imports)
@@ -138,7 +144,7 @@ tools/
   read_pack_index.py          lists the contents of any .pack offline
   check_lua_api.py            flags calls CA does not document
   check_lua_undeclared.py     flags globals nothing declares
-  _*_harness.lua              20 test harnesses, run under real Lua 5.1
+  _*_harness.lua              21 test harnesses, run under real Lua 5.1
 Modding Files/
   pack/                       1:1 mirror of the in-pack layout; the campaign Lua is
                               hand-written, the rest is generated

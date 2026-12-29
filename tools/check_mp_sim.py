@@ -19,6 +19,9 @@ EVERY MOD IS RUN TWICE. The second run plants a fault - each op is applied on th
 that sent it and nowhere else - and that run MUST report a desync. If it does not, no click
 reached an op, so the clean run proved nothing; that is a failure, not a pass.
 
+A mod with a "walk" (the Exchange) is also run along a fixed list of its buttons, page by page,
+in a world where every feature is open. That run fails unless its clicks reach every op.
+
 Exit 1 on a desync, on a planted fault that went unseen, or on a pack that cannot be read.
 The script errors it lists are mostly the stubbed world answering a call wrongly, not bugs:
 they bound what the run reached, and the "ops no click reached" line says the same per op.
@@ -29,6 +32,7 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -66,7 +70,37 @@ end
 """},
     "ex": {"pack": "derpy_zharr_exchange.pack", "openers": ["derpy_chd_exchange_button"],
            "staged": r"^(zzz_derpy_chd_exchange.*|derpy_hub_ex)\.lua$",
-           "mct": "derpy_chd_zharr_exchange.lua", "ui": r"derpy_chd_ex|derpy_hub"},
+           "mct": "derpy_chd_zharr_exchange.lua", "ui": r"derpy_chd_ex|derpy_hub",
+           # THE HOST'S FLIPPED CHECKBOXES SWITCH DEALS, CONTRACTS, BONDS AND FUNDS OFF, so the
+           # monkey never sees their buttons. The walk keeps the host on the defaults, gives every
+           # player goods, puts one house at war so it issues a bond, makes every computer faction
+           # a trader who wants everything (a contract is only offered once the deal slots are
+           # full), has a house refuse one good (a line for the Log), and answers yes to CA's
+           # deal call. It must reach every op the script declares.
+           "walk_seed": """
+EX.deal_ok = function() return true, 5 end
+EX.world_desire = function() return 0.5 end
+EX.refused_by = function(res) return res == EX.COMMODITIES[2] and "wh3_dlc23_chd_zhatan" or nil end
+rawset(cm:get_faction("wh3_dlc23_chd_zhatan"), "at_war", function() return true end)
+local scan = EX.scan_supply
+EX.scan_supply = function(...)
+    local r = {scan(...)}
+    for _, k in ipairs({"wh_main_emp_empire", "wh2_main_skv_clan_mors",
+                        "wh3_dlc23_chd_zhatan", "wh3_dlc23_chd_legion_of_azgorh"}) do
+        EX.actors[k] = {culture = "sim_trader", war = false, gold = 50000, regions = 1}
+    end
+    return unpack(r, 1, 6)
+end
+for _, k in ipairs(cm:get_human_factions()) do
+    for _, res in ipairs(EX.COMMODITIES) do
+        cm:faction_add_pooled_resource(k, EX.hold_key(res), "sim", 400)
+    end
+end
+""",
+           "walk": " ".join("derpy_chd_ex_tab_%s derpy_chd_ex_sub_%d btn_buy btn_buy$ btn_sell "
+                            "row_name ord_up ord_place" % (t, i)
+                            for t in ("trade", "offer", "houses", "deals", "log")
+                            for i in (1, 2, 3, 1))},
 }
 
 
@@ -188,8 +222,9 @@ def write_inputs(name, files, workdir):
 
 
 def run(name, scripts, mcts, layouts, openers, workdir, mutant, show_errors=15, seed="",
-        max_clicks=1500):
-    cfg = os.path.join(workdir, "config_%s.lua" % ("mutant" if mutant else "clean"))
+        max_clicks=1500, walk=""):
+    cfg = os.path.join(workdir, "config_%s%s.lua" % ("mutant" if mutant else "clean",
+                                                     "_walk" if walk else ""))
     with open(cfg, "w", encoding="utf-8") as fh:
         fh.write("return {\n")
         fh.write("  name = %s,\n" % lua_str(name))
@@ -201,6 +236,8 @@ def run(name, scripts, mcts, layouts, openers, workdir, mutant, show_errors=15, 
         if seed:
             fh.write("  seed = %s,\n" % lua_str(seed))
         fh.write("  mutant = %s,\n" % ("true" if mutant else "false"))
+        if walk:
+            fh.write("  walk = %s,\n" % lua_str(walk))
         fh.write("}\n")
     r = subprocess.run([LUA, SIM, cfg], capture_output=True, text=True, timeout=1800)
     out = r.stdout
@@ -212,16 +249,29 @@ def run(name, scripts, mcts, layouts, openers, workdir, mutant, show_errors=15, 
                  "ops_reached": int(m.group(3)), "ops_declared": int(m.group(4))}
 
 
-def check(name, files, openers, show_errors=15, seed=""):
-    """Run clean and planted. Returns a list of failure strings."""
+def check(name, files, openers, show_errors=15, seed="", walk="", walk_seed=""):
+    """Run clean and planted, and both again along the fixed walk when there is one.
+    Returns a list of failure strings."""
     workdir = os.path.join(CACHE, name)
     scripts, mcts, layouts = write_inputs(name, files, workdir)
     fails = []
-    out, res = run(name, scripts, mcts, layouts, openers, workdir, False, show_errors, seed)
+    jobs = [(name, seed, "")] + ([(name + " walk", walk_seed, walk)] if walk else [])
+    with ThreadPoolExecutor(4) as pool:
+        done = [[pool.submit(run, n, scripts, mcts, layouts, openers, workdir, m, show_errors, s,
+                             walk=w) for m in (False, True)] for n, s, w in jobs]
+    for (n, _, w), (clean, planted) in zip(jobs, done):
+        fails += judge(n, clean.result(), planted.result(), w != "")
+    return fails
+
+
+def judge(name, clean, planted, reach_all):
+    fails = []
+    (out, res), (mout, mres) = clean, planted
     print(out.rstrip())
+    if reach_all and res["ops_reached"] < res["ops_declared"]:
+        fails.append("%s: %d op(s) no button reached" % (name, res["ops_declared"] - res["ops_reached"]))
     if res["desyncs"]:
         fails.append("%s: %d desync(s)" % (name, res["desyncs"]))
-    mout, mres = run(name, scripts, mcts, layouts, openers, workdir, True, show_errors, seed)
     if mres["desyncs"] == 0:
         fails.append("%s: the planted fault went unseen - no click reached an op, so the clean "
                      "run proves nothing" % name)
@@ -362,7 +412,7 @@ def main(argv):
     fails = []
     for n in names:
         parts = list(MODS) if n == "all" else [n]
-        files, openers, seeds = {}, [], []
+        files, openers, seeds, walk = {}, [], [], {}
         for p in parts:
             if p not in loaded:
                 where, fs = source(p)
@@ -371,7 +421,9 @@ def main(argv):
             files.update(loaded[p])
             openers += MODS[p]["openers"]
             seeds.append(MODS[p].get("seed", ""))
-        fails += check(n, files, openers, show, "\n".join(x for x in seeds if x))
+            if n == p:
+                walk = {k: MODS[p].get(k, "") for k in ("walk", "walk_seed")}
+        fails += check(n, files, openers, show, "\n".join(x for x in seeds if x), **walk)
     if fails:
         print("FAILED")
         for f in fails:

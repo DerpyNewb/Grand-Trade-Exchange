@@ -235,10 +235,6 @@ print("r2_chart " .. tostring(EX.chart_page_index()) .. " " .. table.concat(EX.t
 print("r2_stats " .. table.concat({ windows_of(EX.MODE_STATS) }, " "))
 print("r2_offer " .. table.concat({ windows_of(EX.MODE_OFFER) }, " "))
 
--- the arrows' counter on a goods view: one page, whatever the length
-EX.set_mode(EX.MODE_STATS)
-print("r2_nav " .. EX.nav_label())
-
 -- Full installation, including the good deliberately missing from run 2.
 common.get_localised_string = function(k)
     if string.find(k, "^resources_onscreen_text_res_derpy_") then return "named" end

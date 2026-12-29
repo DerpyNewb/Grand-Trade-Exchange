@@ -5,7 +5,7 @@
 -- The answer used to be "it keeps the last view's". EX.TIPS has no entry for the Log or the
 -- guide, EX.apply_tips returned early on a nil tips table, and the Log's "What happened" column
 -- therefore answered with whatever had last been written onto row_trend: from the Houses view,
--- "^ up, v down, - held. Hi/Lo: at the ladder's limit." over the line "Delisted. The house is
+-- a legend of the arrows, over the line "Delisted. The house is
 -- gone." Nothing errors, nothing logs, and it is invisible in any screenshot taken with the
 -- pointer off the row.
 --
@@ -40,6 +40,7 @@ local HDRS = { "hdr_name", "hdr_price", "hdr_sell", "hdr_supply", "hdr_trend", "
 
 local function node(name)
     local n = { name = name, kids = {} }
+    n.Id = function() return name end
     n.SetTooltipText = function() end
     n.SetInteractive = function() end
     return n
@@ -88,33 +89,33 @@ end
 -- header - the whole point of the feature is that the player hovers whichever is nearer.
 EX.mode = "trade"
 EX.apply_tips(PANEL, PANEL)
-report("trade_trend", FIRST, "row_trend")
-print("trade_hdr_trend [" .. tostring(PANEL.kids.hdr_trend.tip) .. "]")
+report("trade_spark", FIRST, "spark")
+print("trade_hdr_spark [" .. tostring(PANEL.kids.hdr_spark.tip) .. "]")
 -- A ROW THIS VIEW DOES NOT DRAW MUST BE UNWRITTEN, not merely skipped: the house rows are
 -- hidden here, and a hidden row that keeps a tooltip is one view switch away from showing it.
-report("trade_house_trend", HOUSE, "row_trend")
+report("trade_house_spark", HOUSE, "spark")
 
 -- LOG, straight after it. EX.TIPS has no log entry, so every cell must come back empty AND
 -- non-interactive. row_price is checked too: the Log draws two columns, so the other five are
 -- the ones most likely to be left carrying stale text nobody thought to look at.
 EX.mode = EX.MODE_LOG
 EX.apply_tips(PANEL, PANEL)
-report("log_trend", FIRST, "row_trend")
+report("log_spark", FIRST, "spark")
 report("log_price", FIRST, "row_price")
-print("log_hdr_trend [" .. tostring(PANEL.kids.hdr_trend.tip) .. "]")
+print("log_hdr_spark [" .. tostring(PANEL.kids.hdr_spark.tip) .. "]")
 
--- HOUSES then LOG, which is the exact path that shipped - the Houses view is where the trend
+-- HOUSES then LOG, which is the exact path that shipped - the Houses view is where the
 -- legend the player saw over "Delisted. The house is gone." comes from.
 EX.mode = EX.MODE_HOUSES
 EX.apply_tips(PANEL, PANEL)
-report("houses_trend", HOUSE, "row_trend")
+report("houses_spark", HOUSE, "spark")
 EX.mode = EX.MODE_LOG
 EX.apply_tips(PANEL, PANEL)
-report("houses_then_log_trend", HOUSE, "row_trend")
+report("houses_then_log_spark", HOUSE, "spark")
 
 -- AND BACK AGAIN. A clear that cannot be undone is the same bug facing the other way: the
 -- player who visits the Log once and returns to Trade would find the column silent for the
 -- rest of the session.
 EX.mode = "trade"
 EX.apply_tips(PANEL, PANEL)
-report("back_to_trade_trend", FIRST, "row_trend")
+report("back_to_trade_spark", FIRST, "spark")

@@ -56,12 +56,14 @@ print("rows_available " .. #EX.mode_instruments())
 local lines = EX.log_lines()
 print("drawn " .. #lines)
 print("drawn_left " .. lines[1][1])
+local hd = EX.list_heads()[1]
+print("drawn_turn " .. tostring(hd and hd[1]) .. "/" .. tostring(hd and hd.band))
 EX.LOG = {}
 local empty = EX.log_lines()
 print("empty_rows " .. #empty)
--- GUARDED, so an empty return reports as an assertion rather than killing this harness with
--- the same nil index the panel would die on - which is the finding, not a harness fault.
-print("empty_left " .. (empty[1] and empty[1][1] or "NOTHING"))
+-- GOLD, as the save holds it and as it is drawn.
+EX.log_add("x", "Rent: -5g. Sold 10 for 12400g.", nil)
+print("drawn_gold " .. EX.log_lines()[1][2])
 
 -- THE KEY, THE NAME AND THE ICON --------------------------------------------------------
 -- log_subject replaces EX.display_name, which was never defined; the `and ... or` guard around
@@ -92,7 +94,6 @@ end
 EX.log_add("Market", "closed", nil)
 print("no_key_is_empty " .. tostring(EX.LOG[1][4] == ""))
 print("no_key_line " .. tostring(EX.log_lines()[1][3] == ""))
-print("empty_line_key " .. tostring((function() EX.LOG = {} return EX.log_lines()[1][3] end)()))
 
 -- THE ROUND TRIP ------------------------------------------------------------------------
 -- The nasty field is the whole reason the separators are control bytes: a display name or a
@@ -144,6 +145,8 @@ local CLOSED, REFUSED = nil, nil
 EX.market_closed = function() return CLOSED end
 EX.refused_by = function() return REFUSED end
 
+EX.me = function() return "me" end
+EX.is_mp = function() return false end
 EX.LOG, EX.log_seen = {}, {}
 TURN = 10
 EX.log_scan()
@@ -181,6 +184,29 @@ EX.log_scan()
 REFUSED = "wh3_dlc23_chd_zhatan"
 EX.log_scan()
 print("scan_handover " .. #EX.LOG)
+
+-- IN MULTIPLAYER the scan sends and the op writes, and an op redraws the page it changed.
+do
+    local sent, redraws, real = {}, 0, { EX.redraw, EX.is_mp, EX.unpack_one, EX.place_order, EX.cancel_order }
+    EX.is_mp = function() return true end
+    EX.redraw = function() redraws = redraws + 1 end
+    cm.get_faction = function()
+        return { is_null_interface = function() return false end, command_queue_index = function() return 7 end }
+    end
+    CampaignUI = { TriggerCampaignScriptEvent = function(_, s) sent[#sent + 1] = s end }
+    EX.LOG, EX.log_seen = {}, {}
+    EX.log_scan()
+    print("scan_mp " .. #EX.LOG .. "," .. #sent .. "," .. tostring(sent[1]))
+    EX.mp_apply("me", "news", "")
+    print("scan_mp_landed " .. #EX.LOG .. "," .. redraws)
+    redraws = 0
+    EX.unpack_one = function() return "res_gems", "b", "<", 1, 1 end
+    EX.place_order, EX.cancel_order = function() end, function() end
+    EX.MP_OPS.ord("")
+    EX.MP_OPS.ordx("")
+    print("mp_order_redraws " .. redraws)
+    EX.redraw, EX.is_mp, EX.unpack_one, EX.place_order, EX.cancel_order = unpack(real)
+end
 
 -- THE WORLD'S OWN ENTRIES ----------------------------------------------------------------
 -- Added 2026-09-09 with the AI logging. Four writers, and the property that matters most is

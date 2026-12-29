@@ -20,7 +20,7 @@
 				<standard
 					this="DE1B0002-D000-4000-B000000000000002"
 					name="standard"
-					width="880"
+					width="870"
 					height="28"
 					uniqueguid="DE1B0002-D000-4000-B000000000000002">
 				</standard>
@@ -37,7 +37,7 @@
 				<standard
 					this="DE1B0005-D000-4000-B000000000000005"
 					name="standard"
-					width="880"
+					width="870"
 					height="28"
 					uniqueguid="DE1B0005-D000-4000-B000000000000005">
 				</standard>

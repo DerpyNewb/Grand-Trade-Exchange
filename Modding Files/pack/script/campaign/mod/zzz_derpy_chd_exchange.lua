@@ -29,20 +29,18 @@ EX.SPARK_BARS  = 12
 -- Forty turns is the deep chart's width. It is the STORE; the sparkline above is its
 -- tail, so a turn is recorded once and the two can never disagree about the same turn.
 EX.DEEP_BARS   = 40
--- THE CHART'S GEOMETRY, and all FOUR must match tools/gen_exchange_ui.py. The bars are
+-- THE CHART'S GEOMETRY, and all of it must match tools/gen_exchange_ui.py. The bars are
 -- reached by name (cbar_00..cbar_39) and bottom-aligned by hand with MoveTo, because
 -- imagedock is ignored at runtime like every other dock attribute - the same trap
 -- EX.draw_spark carries a comment about. check_chart_geometry pins them across the two
 -- files; a disagreement is bars that overlap or a plot that stops short, in silence.
-EX.CHART_H     = 300
--- 20/16 BECAUSE OF THE Y SCALE. The plot starts at x=86, so the pitch is small enough to
--- keep all forty bars inside the panel.
-EX.CHART_PITCH = 20
-EX.CHART_BAR_W = 16
+EX.CHART_H     = 430
+EX.CHART_PITCH = 14
+EX.CHART_BAR_W = 11
 -- THE SHORTEST BAR THE LOWEST PRICE IN THE WINDOW DRAWS. Without a floor that bar has no
 -- height at all and the low of the range is invisible. It is also the offset the LOW
--- gridline label is placed at - the bottom of the scale is the top of this stub, not the
--- bottom of the box, and a label at the box bottom would be 6px out from its own data.
+-- gridline is placed at - the bottom of the scale is the top of this stub, not the bottom of
+-- the box.
 EX.CHART_FLOOR = 6
 -- WHICH INSTRUMENT THE CHART IS SHOWING, and which page of the Trade view is up. Both are
 -- VIEW STATE and never saved, the same rule as EX.house_page: a saved selection would reopen
@@ -78,14 +76,6 @@ function EX.amount_label()
     return "Amount x" .. tostring(EX.amount)
 end
 
--- THE TICKET'S OWN LABEL, IN GOODS. It has a selected instrument, so it can say 50 where the
--- list button can only say x5 - Trade page 1 carries 17 commodities at a lot of 10 beside two
--- Layer 2 pools at 100, and a single unit count there would be wrong on two of its rows. The
--- list's own row buttons carry the units instead, which is where they are unambiguous.
-function EX.amount_units(res)
-    if not res then return EX.amount_label() end
-    return "Amount " .. tostring(EX.lot(res) * EX.clamp_lots(EX.amount))
-end
 
 -- Next step, wrapping. Reads the CURRENT value out of the ladder rather than tracking an
 -- index, so an amount that is not on the ladder still advances: it lands on the first step.
@@ -118,9 +108,9 @@ end
 function EX.amount_line(res, rung)
     if not res then return "" end
     local n = EX.clamp_lots(EX.amount)
-    local units = EX.lot(res) * n
     local each = EX.order_price(res, EX.ord_side, rung or EX.ord_rung or EX.neutral_rung())
-    return units .. " " .. EX.instrument_name(res) .. " for " .. tostring(each * n) .. "g"
+    return EX.comma(EX.lot(res) * n) .. (EX.is_house(res) and " shares for " or " units for ")
+        .. EX.comma(each * n) .. " gold"
 end
 
 -- CLAMPED AND WHOLE. Reached from a network op and from a save, so neither a fraction nor a
@@ -134,12 +124,17 @@ function EX.clamp_lots(n)
     if n > top then return top end
     return n
 end
--- THE ELEVEN TICKET COMPONENTS, named once so EX.draw_chart's blank pass and the layout
--- harness read the same list rather than two copies that can drift apart.
-EX.TICKET_CELLS = { "ord_side", "ord_cmp", "ord_down", "ord_price", "ord_up",
-                    "ord_place", "ord_qty_down", "ord_qty", "ord_qty_up", "ord_cost",
-                    "ord_standing" }
-EX.SPARK_H     = 24     -- must match tools/gen_exchange_ui.py
+-- EVERY PART OF THE ORDER TICKET, named once so the draw, the clear and the harness read one list.
+EX.TICKET_CELLS = { "ord_card", "chart_icon", "ord_title", "ord_sub", "ord_line1", "ord_lab_side", "ord_buy",
+                    "ord_sell", "ord_side_on", "ord_lab_cmp", "ord_le", "ord_ge", "ord_cmp_on", "ord_lab_price",
+                    "ord_down", "ord_price", "ord_up", "ord_lab_qty", "ord_qty_down", "ord_qty", "ord_qty_up",
+                    "ord_line2", "ord_cost", "ord_standing", "ord_standing2", "ord_place" }
+-- ITS BUTTONS. The click listener's filter and EX.click_dispatch both read this, so a button cannot be in one and not
+-- the other.
+EX.TICKET_BTNS = { ord_buy = true, ord_sell = true, ord_le = true, ord_ge = true, ord_down = true, ord_up = true,
+                   ord_qty_down = true, ord_qty = true, ord_qty_up = true, ord_place = true }
+-- All three must match tools/gen_exchange_ui.py.
+EX.SPARK_H, EX.SPARK_PITCH, EX.SPARK_BAR_W = 20, 8, 6
 
 -- CA's inline colour markup. It works on our own component set with SetStateText: confirmed
 -- by looking, not inferred from CA's usage, because the "||" tooltip split is just as common
@@ -155,8 +150,7 @@ EX.TREND_FLAT = "-"
 --
 -- MEASURED with TextDimensionsForText on a live row_trend (30x20, state "standard"):
 --     ^ 11   v 11   - 8   Hi 19   Lo 20   |   max 29   min 26   MAX 35   MIN 32   TOP 33
--- Capitals in this font run 11-16px EACH, so three never fit the 30px box, and the ~6.7px/char
--- figure check_help_lines uses does not describe this column. "Hi"/"Lo" clear it by 10px;
+-- Capitals in this font run 11-16px EACH, so three never fit the 30px box. "Hi"/"Lo" clear it by 10px;
 -- lowercase "max"/"min" fit by ONE pixel, which is not a margin.
 -- check_trend_glyph_widths pins these against that measurement.
 --
@@ -486,10 +480,8 @@ EX.RACES = {
         layer2 = {} },
     ["wh2_main_hef_high_elves"] = {
         seg = "hef_", name = "The Emerald Gate", offer_title = "Tribute to Asuryan",
-        -- ASURYAN RATHER THAN "THE PHOENIX COURT", and the reason is a measured ceiling
-        -- rather than taste. check_help_lines substitutes the LONGEST patron name into the
-        -- guide's offering line and measures it: at 17 characters the line reached ~636px in
-        -- a 620px column and would have clipped mid-sentence with no error. The split is the
+        -- ASURYAN RATHER THAN "THE PHOENIX COURT": the patron's name is written into the guide's
+        -- offering line, and at 17 characters that line was longer than its column. The split is the
         -- Empire's - the patron who receives the offering is a god, the institution that
         -- notices is the Court, and the tier and wrath titles still say so.
         patron = "Asuryan", house_word = "An Elven kingdom",
@@ -999,10 +991,6 @@ function EX.bind_race()
     -- faction exists, so they cannot read EX.race at construction, and the alternative - a
     -- format string resolved at draw time - would put the same substitution in five separate
     -- render paths.
-    --
-    -- THE CHAOS DWARF VALUES REPRODUCE THE SHIPPED LITERALS EXACTLY, which is what keeps
-    -- check_header_labels, check_tooltips and check_help_lines measuring real text: all three
-    -- read this file statically and none of them ever calls bind_race.
     local who = EX.patron()
     EX.HEADERS.offer.hdr_trend = who .. " grants"
     EX.TIPS.offer.hdr_trend    = "What " .. who .. " grants while the offering lasts."
@@ -2083,67 +2071,46 @@ EX.PLACE_TRIES = 150    -- x2.0s = 5 minutes
 
 EX.PANEL  = "derpy_chd_exchange_panel"
 EX.ROW    = "derpy_chd_exchange_row"
+EX.HEAD   = "derpy_chd_ex_head"
 EX.BUTTON = "derpy_chd_exchange_button"
-EX.MODE_BTN = "derpy_chd_ex_mode"   -- uniquely named: the click listener matches on component
-                                    -- name alone, and "close_button" is a name CA also uses
--- THE NAVIGATION IS TWO BUTTONS AND A COUNTER, bottom right: back and forward through the
--- views, so an overshoot is one click to undo.
-EX.MODE_PREV = "derpy_chd_ex_prev"
--- THE VIEW TABS. One per entry in EX.MODES, named after the mode they select, so the click
+-- THE TABS, down the rail. One per entry in EX.MODES, named after the mode they select, so the click
 -- listener maps a component straight back to a view with no second table to keep in step.
 -- The prefix is ours and long: the listener matches on component name alone, and a name CA
 -- also uses would fire this on unrelated panels.
 EX.TAB_PREFIX = "derpy_chd_ex_tab_"
 function EX.tab_name(mode) return EX.TAB_PREFIX .. mode end
--- SHORTER THAN THE TITLES, because these sit five across a strip rather than alone on a title
--- plate. "Ownership" is the stats view's own word - its title reads "Zharr Exchange:
--- Ownership" - so the tab and the title cannot disagree about what the player just opened.
---
--- SIX ACROSS AT 108 WIDE ON A 116 PITCH, keeping the 8px gap between tabs. The strip ends at
--- 708 against the back arrow at 774, so the two clusters cannot touch.
 EX.TAB_LABEL = {
     trade = "Trade", stats = "Ownership", offer = "Offerings",
-    houses = "Houses", deals = "Deals", log = "Log",
+    houses = "Houses", deals = "Deals", log = "Log", help = "Guide",
 }
--- THE SUB-TABS: three SLOTS along the title bar, labelled per view from
--- EX.SECTIONS. Slots and not a component per section, because the bonds page borrows the
--- Deals layout: one set of three serves Houses' three sections and Deals' two. Same prefix
+-- A PAGE'S SECTIONS: three SLOTS at the top right, labelled per view from EX.SECTIONS. Same prefix
 -- rule as the tabs - the listener matches on the name alone.
 EX.SUB_PREFIX = "derpy_chd_ex_sub_"
 EX.SUB_SLOTS = 3
 function EX.sub_name(i) return EX.SUB_PREFIX .. i end
-EX.NAV_PAGE  = "nav_page"
+EX.CHIPS = 4            -- CHIPS in tools/gen_exchange_ui.py
+EX.INTRO_LINES = 4      -- INTRO_LINES there
 
--- The panel has six views over ONE set of components. A second panel file would mean a second
--- GUID range, a second set of imagepaths and soundcategories, and a second half of the
--- generator selftest - every one of which is a silent failure mode here. Instead the text
--- cells per row are repositioned, resized and refilled, and whatever a view does not place hides.
--- Which cell shows what per mode is the EX.ROW_LAYOUT_* tables plus EX.refresh_panel.
--- ponytail: cell reuse holds while every view is columns of text over one row shape. A
--- stats column needing a different SHAPE - sub-rows per holding faction, a wide bar - is where
--- this stops paying, and the upgrade is a second row .twui.xml in a new GUID range (DE19xxxx).
+-- The panel's views share ONE set of components. Which cell shows what per mode is the EX.ROW_LAYOUT_* tables plus the
+-- draw functions; whatever a view does not place hides. Two row files: EX.ROW_FILE is one line, EX.CARD_FILE two (EX.is_card).
 EX.MODE_TRADE = "trade"
 EX.MODE_STATS = "stats"
 EX.MODE_OFFER = "offer"
 EX.MODE_HOUSES = "houses"
--- THE SIXTH VIEW. Deals the world posts TO the player, one turn at a time.
 EX.MODE_DEALS = "deals"
--- The tab strip is built from this list, so a mode is added by adding it here and giving it a
--- PANEL_LAYOUT_* / ROW_LAYOUT_* pair. EX.layout hides any component the current mode's table
--- does not name, which is what keeps an unplaced cell from sitting on top of another column.
-EX.MODES = { "trade", "stats", "offer", "houses", "deals", "log" }
--- THE GUIDE IS A MODE BUT NOT A TAB. It is deliberately absent from EX.MODES, so it gets
--- no tab; its own button reaches it from any view.
 EX.MODE_HELP = "help"
--- THE INTRODUCTION IS A MODE AND NOT A TAB either: it
--- is not a place a trader goes, it is a page that happens once. It is not on EX.MODES and
--- has no button; EX.show puts the panel into it the first time a player opens it, and any
+-- The rail is built from this list, so a mode is added by adding it here and giving it a
+-- PANEL_LAYOUT_* / ROW_LAYOUT_* pair.
+EX.MODES = { "trade", "stats", "offer", "houses", "deals", "log", "help" }
+-- THE INTRODUCTION IS A MODE AND NOT A TAB: it is not a place a trader goes, it is a page that
+-- happens once. EX.show puts the panel into it the first time a player opens it, and any
 -- tab click leaves it for good.
 EX.MODE_INTRO = "intro"
-EX.HELP_BTN  = "btn_help"
 EX.mode = EX.MODE_TRADE
 EX.PANEL_FILE  = "ui/campaign ui/derpy_chd_exchange_panel"
 EX.ROW_FILE    = "ui/campaign ui/derpy_chd_exchange_row"
+EX.CARD_FILE   = "ui/campaign ui/derpy_chd_exchange_card"
+EX.HEAD_FILE   = "ui/campaign ui/derpy_chd_ex_head"
 EX.BUTTON_FILE = "ui/campaign ui/derpy_chd_exchange_button"
 
 -- Must match COMMODITIES in tools/gen_zharr_exchange.py exactly. The generator's selftest reads
@@ -2365,19 +2332,26 @@ end
 -- CA's rows use backslashes and most modded ones forward slashes, so normalising is
 -- load-bearing rather than tidy-up.
 --
--- mon_24.png BECAUSE THE CELL IS 24x24 in derpy_chd_exchange_row.twui.xml. Every CHD faction in
--- ui.pack ships that file, wh3_dlc23_chd_minor_faction included - checked with read_pack_index.
+-- `size` IS THE CELL'S: 24 in a row, 64 on a card and at the head of the rail, which the engine draws smaller.
 --
 -- Nil, never a guess, when the faction is gone or declares no path: the row then keeps its gold
 -- bar. A WRONG path is strictly worse than none, because a missing imagepath draws a blank
 -- square and logs nothing at all.
-function EX.house_icon(house)
+function EX.flag(house, size)
     local f = cm:get_faction(house)
     if not f then return nil end
     local ok, p = pcall(function() return f:flag_path() end)
     if not ok or type(p) ~= "string" or p == "" then return nil end
     -- parenthesised: gsub returns (string, count) and the count must not reach the caller
-    return (string.gsub(p, "\\", "/")) .. "/mon_24.png"
+    return (string.gsub(p, "\\", "/")) .. "/mon_" .. size .. ".png"
+end
+
+function EX.house_icon(house) return EX.flag(house, 24) end
+
+-- THE SAME PICTURE FOR A CARD, whose cell is bigger. A house that has left the board still has its flag.
+function EX.big_icon(res)
+    if EX.INFO[res] then return EX.icon(res) end
+    return EX.flag(res, 64)
 end
 
 function EX.is_layer2(res)
@@ -2510,19 +2484,9 @@ function EX.lot(res)
     return EX.LOT_SIZE
 end
 
--- THE PANEL'S ROW CEILING, and it is geometry, not a preference. rows_holder is 560px tall in
--- derpy_chd_exchange_panel.twui.xml and EX.layout places rows EX.ROW_PITCH apart, so 560 / 28
--- = 20 slots. Row 21 lands below the panel: drawn, interactive, and off screen. Both numbers
--- are cross-checked against the shipped .twui.xml by check_help_lines() in
--- tools/gen_zharr_exchange.py, because neither file can see the other's copy.
-EX.ROW_PITCH = 28
-EX.MAX_ROWS  = 20
-
--- THE PANEL GROWS WITH THE SCREEN (docs/superpowers/specs/2026-09-24-exchange-ui-scale-design.md).
--- Same model as the Iron Court: two layouts, blended. Every layout table in this file IS the
--- 1600x900 end; the 2560x1440 end is derived from it by the rule in EX.grow, and anything
--- between is placed proportionally. EX.MAX_ROWS above is the 1600x900 value; EX.fit rewrites
--- it on every layout pass. Text does not grow: its size is fixed in the .twui.xml.
+-- THE PANEL: a rail of tabs PAGE_X wide down the left and one page beside it. Every layout table in this file is the
+-- 1600x900 end; EX.grow works out the rest. The page widens with the screen and its lists get longer. The rail and the
+-- text do not grow (docs/superpowers/specs/2026-09-24-exchange-ui-scale-design.md).
 --
 -- 1600 IS THE FLOOR A SCRIPT EVER SEES: the root reports the window divided by UI Scale,
 -- clamped to at least 1600x900 (HANDOFF_20260924_GUILDS_UI_SCALE.md section 1). 2560 is the
@@ -2530,87 +2494,83 @@ EX.MAX_ROWS  = 20
 --
 -- INTEGER ARITHMETIC, NOT A FACTOR. Game Lua is float32; floor((v * box + 800) / 1600) stays
 -- exact for every v * box here (all under 2^24), where v * 1.6 would not.
-EX.ROWS_BASE = EX.MAX_ROWS
-EX.BASE_W    = 920          -- PANEL_W in tools/gen_exchange_ui.py
+EX.BASE_W    = 1148         -- PANEL_W in tools/gen_exchange_ui.py
 EX.BASE_H    = 736          -- PANEL_H
+EX.PAGE_X    = 242          -- PAGE_X
+EX.ROW_W     = 870          -- ROW_W
+EX.LIST_BOTTOM = 685        -- where every list ends: the rule over the foot
 EX.BOX_MIN   = 1600
 EX.BOX_MAX   = 2560
 EX.BOX       = 1600
 EX.GROW_E    = 0
 EX.PANEL_DW  = 0
-EX.CHART_G   = 0
--- AT OR BELOW THIS y A CELL IS THE BOTTOM STRIP (footers 636/662, tabs 698, nav 696/701) and
--- moves down with the panel's bottom edge. No other table cell sits below 600.
+-- AT OR BELOW THIS y A CELL IS THE FOOT and moves down with the panel's bottom edge. The welcome's cards are the one
+-- exception (EX.grow): they reach past it and keep their place.
 EX.GROW_BOTTOM = 600
+
+-- HOW TALL A ROW IS, by EX.view(); a two-line card is always CARD_H.
+EX.ROW_PITCH = 28           -- ROW_H in tools/gen_exchange_ui.py
+EX.CARD_H    = 56           -- CARD_H
+EX.PITCH = { houses = 34, index = 34, log = 30 }
+-- How many rows of the view fit with nothing to scroll them. EX.layout works it out for each page; it only matters
+-- while no list is built (EX.mode_instruments).
+EX.MAX_ROWS  = 18
 
 function EX.sc(v)
     return math.floor((v * EX.BOX + 800) / 1600)
 end
 
--- KEEP SIZE: art with a fixed shape. Moves with its column and is never stretched. hdr_spark
--- is here because it is right-aligned over the sparkline and pinned to its width, and the
--- sparkline's bars are fixed.
-EX.GROW_FIXED = { icon = true, chart_icon = true, spark = true, hdr_spark = true,
-                  btn_buy = true, btn_sell = true,
-                  btn_amt_down = true, btn_amt_up = true, ord_down = true, ord_up = true,
-                  ord_qty_down = true, ord_qty_up = true }
--- STICK RIGHT: keeps today's distance from the panel's right edge, and its size.
-EX.GROW_RIGHT = { close_button = true, btn_help = true, derpy_chd_ex_prev = true,
-                  nav_page = true, derpy_chd_ex_mode = true }
--- THE CHART PAGE ONLY: the fraction of the plot's growth (EX.CHART_G) a cell moves down by.
--- The mid gridline is half way down the plot; the low one and everything under the plot move
--- with its bottom. The orders page's ticket is NOT here - it sits under at most EX.ORDER_MAX
--- rows, which fit above it already.
+-- KEEP SIZE: art with a fixed shape. Moves with its column and is never stretched.
+EX.GROW_FIXED = { icon = true, crest = true, spark = true, row_arrow = true, chart_icon = true, tithe_icon = true }
+for i = 1, EX.CHIPS do EX.GROW_FIXED["chip_" .. i .. "_icon"] = true end
+for i = 1, 9 do EX.GROW_FIXED["intro_" .. i .. "_icon"] = true end
+-- KEEP SIZE AND THE RIGHT EDGE: it sits under a right-aligned number.
+EX.GROW_END = { pips = true }
+-- STICK RIGHT: keeps its distance from the panel's right edge, and its size.
+EX.GROW_RIGHT = { close_button = true, sub_on = true }
+for i = 1, EX.SUB_SLOTS do EX.GROW_RIGHT[EX.sub_name(i)] = true end
+-- AS TALL AS THE PANEL, less what each leaves at its ends.
+EX.GROW_TALL = { panel_border = 736, rail_smoke = 732, rail_rule = 724 }
+-- THE CHART PAGE ONLY: the fraction of the plot's growth a cell moves down by. The mid gridline is
+-- half way down the plot; the low one and everything under the plot move with its bottom.
 EX.GROW_CHART_Y = { chart_y_mid = 0.5, chart_grid_mid = 0.5,
-                    chart_y_lo = 1, chart_grid_lo = 1,
-                    chart_x_left = 1, chart_x_mid = 1, chart_x_right = 1,
-                    chart_axis = 1, chart_stats = 1, chart_note = 1,
-                    ord_side = 1, ord_cmp = 1, ord_down = 1, ord_price = 1, ord_up = 1,
-                    ord_place = 1, ord_qty_down = 1, ord_qty = 1, ord_qty_up = 1,
-                    ord_standing = 1, ord_cost = 1 }
--- WIDENED FROM ITS .twui.xml WIDTH: a cell no table gives a width, which would otherwise keep
--- its 1600x900 width on a grown panel. The footers are why this exists beyond the divider:
--- their text is trimmed to the component's own width, so an unwidened footer cuts its longest
--- lines to "..." in a panel with room to spare. check_scale_far_end refuses any widenable cell
--- missing from here.
-EX.GROW_BASE_W = { divider = 868,       -- ROW_W - 12 in tools/gen_exchange_ui.py
-                   footer_text = 880, footer_text2 = 880, title_text = 400 }
+                    chart_y_lo = 1, chart_grid_lo = 1, chart_base = 1,
+                    chart_x_left = 1, chart_x_mid = 1, chart_x_right = 1 }
 
--- The box, the panel and the row ceiling for a screen. Called by EX.layout on every pass, so
+-- The box and the panel for a screen. Called by EX.layout on every pass, so
 -- a player who changes UI Scale gets the new size on the next open or tab click.
 function EX.fit(sw, sh)
     local box = math.floor(math.min(sw, sh * 16 / 9))
     if box < EX.BOX_MIN then box = EX.BOX_MIN end
     if box > EX.BOX_MAX then box = EX.BOX_MAX end
     EX.BOX = box
-    local pw, ph = EX.sc(EX.BASE_W), EX.sc(EX.BASE_H)
+    local pw, ph = EX.PAGE_X + EX.sc(EX.BASE_W - EX.PAGE_X), EX.sc(EX.BASE_H)
     EX.PANEL_DW = pw - EX.BASE_W
     EX.GROW_E = ph - EX.BASE_H
-    EX.CHART_G = EX.sc(EX.CHART_H) - EX.CHART_H
-    EX.MAX_ROWS = EX.ROWS_BASE + math.floor(EX.GROW_E / EX.ROW_PITCH)
-    return box, pw, ph, EX.MAX_ROWS
+    return box, pw, ph
 end
 
--- One layout entry at the current box: x, y and width (nil = leave the width alone). `chart`
--- is true only for EX.PANEL_LAYOUT_CHART. A widened cell grows by the same factor its x does
--- and a fixed one only moves, so no gap between two cells can shrink as the box grows.
-function EX.grow(e, chart)
+-- One layout entry at the current box: x, y and width (nil = leave the width alone). `row` is true for a row's own
+-- cell, whose x is the row's. A widened cell grows by the same factor its x does and a fixed one only moves, so no gap
+-- between two cells can shrink as the box grows.
+function EX.grow(e, row)
     local id, x, y, w = e[1], e[2], e[3], e[4]
-    local nx, nw = EX.sc(x), w
-    if EX.GROW_RIGHT[id] then
-        nx = x + EX.PANEL_DW
-    elseif w and not EX.GROW_FIXED[id] then
-        nw = EX.sc(w)
+    if row then
+        if EX.GROW_END[id] then return EX.sc(x + w) - w, y, w end
+        if w and not EX.GROW_FIXED[id] then w = EX.sc(w) end
+        return EX.sc(x), y, w
     end
-    if not w and EX.GROW_BASE_W[id] then nw = EX.sc(EX.GROW_BASE_W[id]) end
-    local ny = y
-    local f = chart and EX.GROW_CHART_Y[id]
+    if id == "panel_border" then return x, y, w + EX.PANEL_DW end
+    local f = EX.on_chart() and EX.GROW_CHART_Y[id]
     if f then
-        ny = y + math.floor(f * EX.CHART_G + 0.5)
-    elseif y >= EX.GROW_BOTTOM then
-        ny = y + EX.GROW_E
+        y = y + math.floor(EX.GROW_E * f + 0.5)
+    elseif y >= EX.GROW_BOTTOM and string.sub(id, 1, 6) ~= "intro_" then
+        y = y + EX.GROW_E
     end
-    return nx, ny, nw
+    if EX.GROW_RIGHT[id] then return x + EX.PANEL_DW, y, w end
+    if x < EX.PAGE_X then return x, y, w end
+    if w and not EX.GROW_FIXED[id] then w = EX.sc(w) end
+    return EX.PAGE_X + EX.sc(x - EX.PAGE_X), y, w
 end
 
 -- THE PLAYER'S PANEL SIZE. EX.fit grows the panel with the screen but never its text, and no
@@ -2641,24 +2601,29 @@ function EX.z(v)
     return math.floor((v * EX.ZOOM_N + math.floor(EX.ZOOM_D / 2)) / EX.ZOOM_D)
 end
 
--- THE ROW PITCH IS ZOOMED ONCE AND MULTIPLIED, never z(i * pitch): list_box stacks one spacer
--- of this height per row, the rows sit at i times it, and z(28) * i drifts from z(28 * i) by
--- a pixel every three rows - ten pixels between the scroll bar and the rows by row 30.
-function EX.pitch()
-    return EX.z(EX.ROW_PITCH)
+-- A LIST'S HEIGHTS ARE ZOOMED ONE ROW AT A TIME AND ADDED UP, never zoomed as a sum: list_box stacks one spacer a row,
+-- and z(28) * i drifts from z(28 * i) by a pixel every three rows - ten between the scroll bar and the rows by row 30.
+EX.CARD_POOLS = { ord = true, dl = true, fw = true, bd = true, fd = true }
+function EX.is_card(key)
+    return key == "idx" or EX.CARD_POOLS[string.match(key, "^(%a+)%d+$") or ""] == true
+end
+
+function EX.row_h(key)
+    if EX.is_card(key) then return EX.CARD_H end
+    return EX.PITCH[EX.view()] or EX.ROW_PITCH
 end
 
 -- WHAT THE PLAYER ASKED FOR, IF IT FITS. Large on a screen it cannot fit falls back to Normal
 -- rather than drawing a panel taller than the screen: the root is the window divided by CA's UI
--- Scale and never under 1600x900, and there a Large panel is 1227x981.
+-- Scale and never under 1600x900, and there a Large panel is 1531x981.
 function EX.want_size()
     local key = EX.mct_raw("ui_size")
     local s = EX.SIZES[key]
     if not s or key == "normal" then return "normal" end
     local sw, sh = EX.screen()
     local _, pw, ph = EX.fit(math.floor(sw * s[2] / s[1]), math.floor(sh * s[2] / s[1]))
-    -- EX.fit sets the box and row count as it goes; harmless, the layout that always follows
-    -- this sets them again for the size actually chosen.
+    -- EX.fit sets the box as it goes; harmless, the layout that always follows this sets it
+    -- again for the size actually chosen.
     local fw = math.floor((pw * s[1] + math.floor(s[2] / 2)) / s[2])
     local fh = math.floor((ph * s[1] + math.floor(s[2] / 2)) / s[2])
     if fw > sw or fh > sh then return "normal" end
@@ -2682,21 +2647,20 @@ function EX.instruments()
 end
 
 -- WHICH SECTION OF HOUSES IS SHOWING: 1 the list, negative Funds or Bonds. VIEW STATE ONLY,
--- never saved, same as EX.help_page: a saved page would reopen the view away from the house
--- the player clicked "Houses" to look at.
+-- never saved: a saved page would reopen the view away from the house the player clicked
+-- "Houses" to look at.
 EX.house_page = 1
 
 -- HOW MANY FOREIGN HOUSES THE BOARD LISTS. Own-culture houses, and anything the player holds,
 -- are ALWAYS listed and do not count against this - see EX.listed_houses.
 --
--- 60 IS THREE PAGES OF EX.MAX_ROWS. Bloc-scoped discovery puts 70-130 factions in reach of an
--- Order or Destruction player, and six or seven pages with no way to narrow is not a board
+-- 60 IS ABOUT FOUR SCREENS OF THE LIST. Bloc-scoped discovery puts 70-130 factions in reach of an
+-- Order or Destruction player, and eight screens with no way to narrow is not a board
 -- anybody reads. The cap is the cheap half of that answer; a filter is the expensive half and
 -- is deliberately not built.
 EX.HOUSE_LIST_MAX = 60
 
--- THE HOUSES THE BOARD ACTUALLY LISTS, in the order it lists them. EX.scroll_n and
--- EX.house_slice must BOTH read this, or the scroll bar reaches rows the slice cannot return.
+-- THE HOUSES THE BOARD ACTUALLY LISTS, in the order it lists them.
 --
 -- THREE STEPS, IN THIS ORDER:
 --   1. Sort, by whatever column the player picked. EX.sorted returns EX.houses itself when
@@ -2803,13 +2767,12 @@ function EX.fund_row_count()
     return math.min(#EX.funds_for(EX.index_culture()), EX.FUND_ROWS)
 end
 
--- THE FUNDS PAGE'S ROWS: the funds, then the selected fund's members heaviest first, as many as
--- fit. Row 1 is the index's own "_idx" row; the rest are the "_fd2".."_fd4" pool.
+-- THE FUNDS PAGE'S ROWS: the funds, then the selected fund's members heaviest first. Row 1 is the
+-- index's own "_idx" row; the rest are the "_fd2".."_fd4" pool.
 function EX.index_rows()
     local t = {}
     for i = 1, EX.fund_row_count() do t[i] = (i == 1) and "idx" or ("fd" .. i) end
-    local m = EX.fund_by_share((EX.fund_selected()))
-    for i = 1, math.min(#m, EX.MAX_ROWS - #t) do t[#t + 1] = m[i] end
+    for _, m in ipairs(EX.fund_by_share((EX.fund_selected()))) do t[#t + 1] = m end
     return t
 end
 
@@ -2821,84 +2784,108 @@ function EX.fund_of_row(id)
     return tonumber(string.sub(id, #p + 1))
 end
 
--- THE SLICE, AND ITS CLAMP. The clamp lives HERE, not only where the arrows move the index -
--- exactly as EX.log_lines clamps inside itself. EX.check_delistings and EX.prune_houses both
--- shorten EX.houses at turn start, so a page index that was valid when the player set it can
--- be past the end by the time this runs, and an out-of-range page draws an empty view that
--- reads exactly like a market with no houses in it.
-function EX.house_slice()
-    -- SCROLLED (EX.scroll_slice), every house at once. The sort, the own-people-first split and
-    -- the power cap all live in EX.listed_houses, which EX.scroll_n reads too: the scroll
-    -- bar's length and this slice MUST walk one list.
-    return EX.scroll_slice(EX.listed_houses(), EX.MAX_ROWS)
+-- EVERY ROW THIS VIEW HAS, top to bottom. "ord1", "dl1" and the rest are pools, one row per POSITION and not per
+-- instrument: two orders, or two deals, can name one good and would collide on a single component.
+function EX.all_rows()
+    local t = {}
+    if EX.on_chart() or EX.mode == EX.MODE_INTRO then return t end
+    local function pool(name, n)
+        for i = 1, n do t[i] = name .. i end
+        return t
+    end
+    local v = EX.view()
+    -- In placement order, the order EX.fill_orders walks.
+    if v == "orders" then return pool("ord", #EX.orders) end
+    if v == "contracts" then return pool("fw", #EX.fwd_offers + #EX.forwards) end
+    if v == "bonds" then return pool("bd", #EX.bond_offers + #EX.bonds) end
+    if v == "index" then return EX.index_rows() end
+    if v == EX.MODE_DEALS then return pool("dl", #EX.deals) end
+    -- An older save can carry more than EX.LOG_MAX entries, and the pool holds that many rows.
+    if v == EX.MODE_LOG then return pool("lg", math.min(#EX.LOG, EX.LOG_MAX)) end
+    -- The guide borrows the log's rows: a race with no layer 2 has fewer goods than it has lines.
+    if v == EX.MODE_HELP then return pool("lg", EX.help_count()) end
+    if v == EX.MODE_HOUSES then return EX.listed_houses() end
+    for _, r in ipairs(EX.COMMODITIES) do t[#t + 1] = r end
+    -- The altar has no use for layer 2.
+    if v ~= EX.MODE_OFFER then
+        for _, r in ipairs(EX.LAYER2) do t[#t + 1] = r end
+    end
+    return EX.sorted(t)
 end
 
--- WHAT THIS MODE DRAWS (EX.mode_instruments) is NOT the whole instrument list: each view lists
--- only its own rows. rows_holder fits EX.MAX_ROWS rows EX.ROW_PITCH apart; a row past that is
--- MoveTo'd below the panel's bottom edge, still live and clickable, and nothing errors.
+-- WHAT THE VIEW DRAWS: all of it while its scrolling list is built, or while it fits. Else the top of it - the list
+-- broke, and nothing scrolls or clips the rest.
 function EX.mode_instruments()
-    local t = {}
-    -- ONE ROW PER STANDING ORDER, in placement order - the same order EX.fill_orders walks,
-    -- so the ledger reads top to bottom in the order things will happen.
-    --
-    -- ROWS ARE KEYED BY ORDER INDEX HERE, NOT BY INSTRUMENT, and that is forced rather than
-    -- stylistic: rows are created one per key as EX.ROW .. "_" .. EX.short(key), so two
-    -- orders on one commodity - a ladder, which is the whole reason the list is a list and
-    -- not one slot per instrument - would collide on a single component. The order carries
-    -- its own resource (o.res), so nothing downstream loses it - see EX.refresh_panel's
-    -- EX.on_orders() branch and EX.order_of_row.
-    if EX.on_orders() then
-        for i = 1, #EX.orders do t[#t + 1] = string.format("ord%d", i) end
-        return t
+    local t = EX.all_rows()
+    if not EX.list_key then
+        for i = #t, EX.MAX_ROWS + 1, -1 do t[i] = nil end
     end
-    -- THE CHART PAGE DRAWS NO ROWS. Returning empty here is what makes EX.layout's hide
-    -- pass take every row off screen: that pass builds its keep-set from this list.
-    if EX.on_chart() then return t end
-    -- ONE ROW PER POSTED DEAL, keyed by position for the reason the ledger is: two deals can
-    -- name one commodity and would collide on a single component. An empty list hands back
-    -- nothing, which is what hides every row and leaves the footer to say why.
-    if EX.mode == EX.MODE_DEALS then
-        -- THE CONTRACTS PAGE is one list by position: this turn's offers, then the open
-        -- contracts - see EX.fwd_cells.
-        if EX.on_contracts() then
-            for i = 1, #EX.fwd_offers + #EX.forwards do t[#t + 1] = string.format("fw%d", i) end
-            return t
+    return t
+end
+
+-- THE HEADINGS INSIDE A LIST, keyed by the row each one stands above: { text, columns or nil, band = true }.
+function EX.list_heads()
+    local v, t = EX.view(), {}
+    local function parts(offers, held)
+        if offers > 0 then t[1] = { "Offers this turn" } end
+        if held > 0 then t[offers + 1] = { "Yours" } end
+    end
+    if v == "contracts" then
+        parts(#EX.fwd_offers, #EX.forwards)
+    elseif v == "bonds" then
+        parts(#EX.bond_offers, #EX.bonds)
+    elseif v == EX.MODE_DEALS then
+        parts(#EX.deals, 0)
+    elseif v == "index" then
+        local F, h = EX.fund_selected(), EX.HEADERS.index
+        t[EX.fund_row_count() + 1] = { "In " .. (F.own and "the " or "") .. EX.fund_name(F),
+                                       { h.hdr_supply, h.hdr_price, h.hdr_sell, h.hdr_spark } }
+    elseif v == EX.MODE_LOG then
+        local was
+        for i = 1, math.min(#EX.LOG, EX.LOG_MAX) do
+            local turn = EX.LOG[i][1]
+            if turn ~= was then t[i] = { "Turn " .. turn, band = true } end
+            was = turn
         end
-        for i = 1, #EX.deals do t[#t + 1] = string.format("dl%d", i) end
-        return t
     end
-    if EX.on_index() then return EX.index_rows() end
-    -- THE BONDS PAGE, by position: the offers, then your bonds, then your loans - EX.bond_at.
-    if EX.on_bonds() then
-        for i = 1, #EX.bond_offers + #EX.bonds do t[#t + 1] = string.format("bd%d", i) end
-        return t
+    return t
+end
+
+-- THE LIST AS IT STACKS: { key = or head =, gap, y, h } an entry, in screen pixels, and how tall it is in all. A
+-- heading carries the space above it, and the first one needs none.
+EX.HEAD_H, EX.HEAD_GAP, EX.BAND_GAP = 28, 14, 8
+function EX.slots(rows)
+    local heads, out, y = EX.list_heads(), {}, 0
+    for i, key in ipairs(rows) do
+        local hd = heads[i]
+        if hd then
+            local gap = (y > 0) and (hd.band and EX.BAND_GAP or EX.HEAD_GAP) or 0
+            local h = EX.z(EX.HEAD_H + gap)
+            out[#out + 1] = { head = hd, gap = gap, y = y, h = h }
+            y = y + h
+        end
+        local h = EX.z(EX.row_h(key))
+        out[#out + 1] = { key = key, y = y, h = h }
+        y = y + h
     end
-    -- THE LOG, ON ITS OWN POOL: one row per entry, newest first, so the whole log is drawn
-    -- once and scrolled. An empty log still lists one row, for its placeholder line.
-    if EX.mode == EX.MODE_LOG then
-        for i = 1, math.max(1, EX.scroll_n()) do t[i] = "lg" .. i end
-        return EX.scroll_slice(t, EX.MAX_ROWS)
+    return out, y
+end
+
+-- The height the list on this page has, from where its table puts it to the rule over the foot.
+function EX.list_room()
+    for _, e in ipairs(EX.panel_layout()) do
+        if e[1] == "rows_holder" then return EX.z(EX.LIST_BOTTOM - e[3] + EX.GROW_E) end
     end
-    if EX.mode == EX.MODE_HOUSES then
-        -- SCROLLED, NOT TRUNCATED. The list is sorted, so a cut at EX.MAX_ROWS would silently
-        -- drop every house past it (an Empire player would lose Reikland, Stirland and
-        -- Talabecland).
-        return EX.house_slice()
+    return 0
+end
+
+function EX.rows_fit()
+    local room, n = EX.list_room(), 0
+    for _, s in ipairs((EX.slots(EX.all_rows()))) do
+        if s.y + s.h > room then break end
+        if s.key then n = n + 1 end
     end
-    for _, r in ipairs(EX.COMMODITIES) do t[#t + 1] = r end
-    for _, r in ipairs(EX.LAYER2) do t[#t + 1] = r end
-    t = EX.sorted(t)
-    -- THE GOODS VIEWS SCROLL (EX.scroll_slice). The guide and the introduction borrow the
-    -- first MAX_ROWS rows for their lines, so they get the top of the list.
-    if EX.mode == EX.MODE_TRADE or EX.mode == EX.MODE_STATS or EX.mode == EX.MODE_OFFER then
-        return EX.scroll_slice(t, EX.MAX_ROWS)
-    end
-    local out = {}
-    for j = 1, EX.MAX_ROWS do
-        if not t[j] then break end
-        out[j] = t[j]
-    end
-    return out
+    return n
 end
 
 function EX.median(t)
@@ -3200,14 +3187,14 @@ end
 function EX.price_cell(res, is_buy)
     local n = is_buy and EX.buy_price(res) or EX.sell_price(res)
     local p = EX.markup_pct(res, is_buy)
-    if p <= 0 then return tostring(n) end
+    if p <= 0 then return EX.comma(n) end
     -- GREEN WHEN THE GUILD LIKES YOU, and the sign flips with it. The two cases are the same
     -- sentence read from either end: a hostile guild costs the player money on both sides of
     -- the trade, a friendly one saves it on both.
     if EX.hostility(res) < 0 then
-        return tostring(n) .. "[[col:green]]" .. (is_buy and "-" or "+") .. p .. "%[[/col]]"
+        return EX.comma(n) .. "[[col:green]]" .. (is_buy and "-" or "+") .. p .. "%[[/col]]"
     end
-    return tostring(n) .. "[[col:red]]" .. (is_buy and "+" or "-") .. p .. "%[[/col]]"
+    return EX.comma(n) .. "[[col:red]]" .. (is_buy and "+" or "-") .. p .. "%[[/col]]"
 end
 
 -- HOSTILITY. What the guild thinks of you, and what that costs you.
@@ -4215,7 +4202,6 @@ function EX.fund_join(F)
             s.d = (s.d or 0) + add / level
         end
     end
-    s.prev = s.last
     s.last = EX.fund_level(F)
 end
 
@@ -4246,14 +4232,6 @@ function EX.index_open()
     end
 end
 
-function EX.fund_trend(F)
-    local s = EX.fund_state(F)
-    if not s or not s.last or not s.prev then return EX.TREND_FLAT end
-    if s.last > s.prev then return EX.TREND_UP end
-    if s.last < s.prev then return EX.TREND_DOWN end
-    return EX.TREND_FLAT
-end
-
 -- PER LOT. No hostility markup (no single house is selling) and no pressure (buying a fund does
 -- not move its members), so the spread is the only thing between the two prices.
 function EX.fund_buy_price(F)
@@ -4277,6 +4255,7 @@ function EX.fund_refusal(F)
             return "Fewer than two houses of your people are listed, so there is no index to buy. "
                 .. "Selling stays open.", "No index"
         end
+        if EX.snap == nil then return "This fund opens at the start of next turn.", "Not open" end
         if EX.fund_goods(F) then
             return "Fewer than two of these goods are produced on this map. Selling stays open.",
                 "No fund"
@@ -4439,7 +4418,6 @@ end
 function EX.index_state(c) return EX.fund_state(EX.index_fund(c)) end
 function EX.index_level(c) return EX.fund_level(EX.index_fund(c)) end
 function EX.index_remove(c) return EX.fund_remove(EX.index_fund(c)) end
-function EX.index_trend(c) return EX.fund_trend(EX.index_fund(c)) end
 function EX.index_buy_price(c) return EX.fund_buy_price(EX.index_fund(c)) end
 function EX.index_sell_price(c) return EX.fund_sell_price(EX.index_fund(c)) end
 function EX.index_refusal(c) return EX.fund_refusal(EX.index_fund(c)) end
@@ -4846,6 +4824,13 @@ function EX.num(v)
     return t
 end
 
+-- "12,500". %.0f AND NOT tostring: a float prints 1e+15 past what a treasury holds, and a whole number either way.
+function EX.comma(n)
+    local s, k = string.format("%.0f", n), 1
+    while k > 0 do s, k = string.gsub(s, "^(-?%d+)(%d%d%d)", "%1,%2") end
+    return s
+end
+
 function EX.race_name()
     return (EX.race and EX.race.name) or "Exchange"
 end
@@ -4903,7 +4888,7 @@ function EX.button_news()
             owe = owe + x.p
         end
     end
-    if owe > 0 then out = out .. " " .. owe .. "g of loans falls due at the start of next turn." end
+    if owe > 0 then out = out .. " " .. EX.comma(owe) .. " gold of loans falls due at the start of next turn." end
     local t = EX.tithe()
     if t then
         out = out .. " " .. EX.patron() .. " demands " .. t.amount .. " " .. EX.display(t.res)
@@ -4920,34 +4905,12 @@ function EX.refresh_button_tip()
     if is_uicomponent(b) then b:SetTooltipText(EX.button_tip(), true) end
 end
 
--- THE OFFERINGS FOOTER, as a function rather than inline in refresh_panel.
---
--- IT IS A FUNCTION BECAUSE NOTHING COULD MEASURE IT INLINE. check_footer_bounds runs the
--- shipped summary FUNCTIONS (appetite_summary, guild_summary, closed_banner) against a
--- worst-case board and measures what comes back; refresh_panel needs a live panel.
---
--- THE PATRON, NOT HASHUT. The possessive is dropped rather than made a per-race field: "The
--- Council" and "The Court" both take "its", and one dropped word beats a pronoun column in
--- EX.RACES.
 function EX.offer_footer()
-    local l1 = EX.patron() .. " takes " .. EX.offer_cost() .. " units and grants favour for "
-        .. EX.OFFER_TURNS .. " turns; the goods are burned."
     -- EX.num, NOT the raw option. WH3's Lua is single-precision, so a 0.2 slider reads back
-    -- as 0.20000000298023, which pushes this line past the box.
-    -- KEPT SHORT for the 118-character footer budget. "a rent of" matches what the Held / rent
-    -- column and the Trade footer both call the same charge: one number, one name.
-    local l2 = "Holding " .. table.concat(EX.STOCK_TIERS, " / ") .. " units instead earns a "
-        .. "rising standing bonus, at a rent of " .. EX.num(EX.opt("carry_per_unit"))
-        .. " gold per unit per turn."
-    -- A PENDING TITHE TAKES LINE 2. The demand was announced once, in the event feed, and this
-    -- is the only other place its deadline is written; the warehouse note is in the guide.
-    local t = EX.tithe()
-    if t then
-        l2 = EX.patron() .. " demands " .. t.amount .. " " .. EX.display(t.res) .. " within "
-            .. t.left .. (t.left == 1 and " turn" or " turns") .. ". Unpaid, the wrath lasts "
-            .. t.wrath .. " turns."
-    end
-    return l1, l2
+    -- as 0.20000000298023.
+    local tiers = string.gsub(table.concat(EX.STOCK_TIERS, ", "), ", (%d+)$", " or %1")
+    return "Or hold " .. tiers .. " units of a good for a lasting bonus. Rent is "
+        .. EX.num(EX.opt("carry_per_unit")) .. " gold a unit each turn."
 end
 
 function EX.trend_arrow(res)
@@ -6050,12 +6013,8 @@ EX.TIP_DEAL = "Settle this deal in full, at the price agreed. It expires at the 
 EX.TIP_FWD = "Agree to it now. Nothing moves until the delivery turn."
 EX.TIP_FWD_FULL = "You hold as many contracts as you can at once."
 
--- THE CLOSURE BANNER, in one place because two footers draw it: the Houses footer and the
--- Trade view's, the one view the player actually buys from.
---
--- IT REPLACES THE LINE IT LANDS ON rather than being appended to one. Both footer lines it can
--- land on already carry clause lists that grow with the board, and a fourth growing clause
--- overruns the 880px box; see check_footer_bounds().
+-- THE CLOSURE BANNER, in one place because two pages' feet draw it: Houses and Trade, the one
+-- view the player actually buys from. It replaces the line it lands on.
 function EX.closed_banner()
     local by = EX.market_closed()
     if not by then return nil end
@@ -6651,7 +6610,7 @@ end
 -- ponytail: footer-level reason, not per-row. A per-row column means rewriting both mode
 -- layout tables plus the alignment selftest in tools/gen_exchange_ui.py - do it if the
 -- aggregate line proves too coarse to act on.
-function EX.appetite_summary()
+function EX.appetite_names(most)
     local moved = {}
     for _, res in ipairs(EX.COMMODITIES) do
         if EX.appetite_shift(res) ~= 0 then
@@ -6662,43 +6621,43 @@ function EX.appetite_summary()
     local up, down = {}, {}
     for _, e in ipairs(moved) do
         local t = e[2] > 0 and up or down
-        -- TWO, NOT THREE. The footer line is ONE component of 880px and the engine does not
-        -- wrap. Three of the longest display names in each clause overrun the box and fit()
-        -- then cuts mid-list. check_footer_bounds() measures the real worst case; do not
-        -- raise this without it.
-        if #t < 2 then t[#t + 1] = EX.display(e[1]) end
+        -- TWO, NOT THREE, and one when two do not fit (foot_fit). The foot is ONE component and
+        -- the engine does not wrap.
+        if #t < (most or 2) then t[#t + 1] = EX.display(e[1]) end
     end
-    -- "World at war", not "The world at war" - four characters, and the worst-case line is
-    -- within six of the budget. See check_footer_bounds().
-    local s = string.format("World at war: %d%%.",
-                            math.floor((EX.war_index or 0) * 100 + 0.5))
-    if #up > 0 then s = s .. "  Wanted: " .. table.concat(up, ", ") .. "." end
-    if #down > 0 then s = s .. "  Unwanted: " .. table.concat(down, ", ") .. "." end
-    return s
+    local t = {}
+    if #up > 0 then t[1] = "Wanted: " .. table.concat(up, ", ") .. "." end
+    if #down > 0 then t[#t + 1] = "Unwanted: " .. table.concat(down, ", ") .. "." end
+    return table.concat(t, "  ")
 end
 
--- THE HOUSES VIEW'S OWN LINE. The one view with no per-commodity row to hang a Buy/Sell
--- tooltip on still has to say "the guild is hostile" or "the market is shut". Two clauses,
--- same shape as EX.appetite_summary above: a base clause plus ONE list capped at 2 names;
--- see check_footer_bounds().
-function EX.guild_summary()
+-- THE SAME WITH THE WAR FIGURE, for the Log. The Trade page has that figure in a box of its own.
+function EX.appetite_summary()
+    local names = EX.appetite_names()
+    return string.format("World at war: %d%%.", math.floor((EX.war_index or 0) * 100 + 0.5))
+        .. (names ~= "" and "  " .. names or "")
+end
+
+-- THE HOUSES PAGE'S FOOT. The one view with no per-commodity row to hang a Buy/Sell
+-- tooltip on still has to say "the guild is hostile" or "the market is shut". ONE list
+-- capped at 2 names, or at 1 when two do not fit (foot_fit).
+function EX.guild_summary(most)
     local g = EX.guild()
     if #g == 0 then return "No other house trades here." end
     local hostile = {}
     for _, h in ipairs(g) do
-        if EX.stance_of(h) < 0 and #hostile < 2 then
+        if EX.stance_of(h) < 0 and #hostile < (most or 2) then
             hostile[#hostile + 1] = EX.faction_display(h)
         end
     end
-    local s = "Guild: " .. #g .. " houses trading."
-    if #hostile > 0 then
-        s = s .. "  Hostile: " .. table.concat(hostile, ", ") .. "."
-    end
-    -- NO "N MORE NOT SHOWN" CLAUSE. The view pages, and the counter beside the arrows already
-    -- says which page of how many; a footer giving a second answer is worse than either.
-    -- THE BANNER REPLACES THE LINE, and EX.closed_banner owns it: the Trade footer draws the
+    -- THE BANNER REPLACES THE LINE, and EX.closed_banner owns it: the Trade foot draws the
     -- same sentence, and one closure must not read two ways depending on the view.
-    return EX.closed_banner() or s
+    local shut = EX.closed_banner()
+    if shut then return shut end
+    if #hostile > 0 then
+        return "Hostile to you: " .. table.concat(hostile, ", ") .. ". They charge you more and pay you less."
+    end
+    return "A house whose capital falls is delisted, and your shares are paid out once."
 end
 
 -- SHOCKS. Violence disrupts supply, and the market prices the news before it prices the
@@ -7072,7 +7031,7 @@ end
 -- Named in the footer beside the appetite line. The kind is printed rather than the region,
 -- because a region key is not a region NAME and looking one up would mean a second loc cache
 -- for a word the player can find on the map themselves.
-function EX.shock_summary()
+function EX.shock_summary(most)
     local hit = {}
     for _, res in ipairs(EX.COMMODITIES) do
         if EX.shock_shift(res) ~= 0 then
@@ -7082,8 +7041,8 @@ function EX.shock_summary()
     if #hit == 0 then return nil end
     table.sort(hit, function(a, b) return a[2] > b[2] end)
     local names = {}
-    -- Two, for the same reason as EX.appetite_summary's clauses.
-    for i = 1, math.min(2, #hit) do
+    -- Two, for the same reason as EX.appetite_names' clauses.
+    for i = 1, math.min(most or 2, #hit) do
         local res = hit[i][1]
         names[#names + 1] = EX.display(res) .. " (" .. (EX.shock_why[res] or "disrupted") .. ")"
     end
@@ -7846,7 +7805,6 @@ function EX.build_panel()
     local root = core:get_ui_root()
     -- THE SIZE IS CHOSEN HERE, ONCE PER BUILD: the font is in the file, so the files decide it.
     local suffix = EX.set_size(EX.want_size())
-    local row_file = EX.ROW_FILE .. suffix
     root:CreateComponent(EX.PANEL, EX.PANEL_FILE .. suffix)
     local panel = EX.panel()
     if not is_uicomponent(panel) then
@@ -7860,49 +7818,21 @@ function EX.build_panel()
     end
     EX.drawn = {}
 
-    for i, res in ipairs(EX.instruments()) do
-        local name = EX.ROW .. "_" .. EX.short(res)
-        holder:CreateComponent(name, row_file)
-        local row = find_uicomponent(holder, name)
-        if is_uicomponent(row) then
-            local ic = find_uicomponent(row, "icon")
-            local path = EX.icon(res)
-            if is_uicomponent(ic) and path then ic:SetImagePath(path, 0) end
+    for _, res in ipairs(EX.instruments()) do
+        holder:CreateComponent(EX.ROW .. "_" .. EX.short(res), EX.ROW_FILE .. suffix)
+    end
+    -- THE POOLS, one row per POSITION (EX.all_rows): standing orders, deals, contracts (the offers above the open ones),
+    -- the funds, the log and guide, and the bonds page (offers a side above the open ones a side).
+    for _, p in ipairs({ { "ord", EX.ORDER_MAX }, { "dl", EX.opt("deal_max") },
+                         { "fw", EX.opt("fwd_max") + EX.FWD_OPEN_MAX }, { "fd", EX.FUND_ROWS },
+                         { "lg", EX.LOG_MAX }, { "bd", (EX.opt("bond_max") + EX.BOND_OPEN_MAX) * 2 } }) do
+        for i = 1, p[2] do
+            -- The first fund is the index, on its own row.
+            local key = (p[1] == "fd" and i == 1) and "idx" or (p[1] .. i)
+            holder:CreateComponent(EX.ROW .. "_" .. key, (EX.is_card(key) and EX.CARD_FILE or EX.ROW_FILE) .. suffix)
         end
     end
-    -- THE LEDGER'S OWN ROW POOL, EX.ORDER_MAX OF THEM, NAMED BY POSITION NOT INSTRUMENT.
-    -- EX.orders can hold two orders on one commodity (a ladder), which would collide on the
-    -- single per-instrument row. EX.mode_instruments's EX.on_orders() branch hands out the
-    -- matching "ord1".."ordN" keys, and EX.refresh_panel paints each icon from its own order.
-    for i = 1, EX.ORDER_MAX do
-        holder:CreateComponent(EX.ROW .. "_ord" .. i, row_file)
-    end
-    -- THE DEALS PAGE'S POOL, the same shape and for the same reason: EX.deals is a list, two
-    -- of its entries can name one commodity, and the icon is painted per refresh from each
-    -- deal's own resource rather than baked in here.
-    for i = 1, EX.opt("deal_max") do
-        holder:CreateComponent(EX.ROW .. "_dl" .. i, row_file)
-    end
-    -- AND THE CONTRACTS PAGE'S: fwd_max offers above EX.FWD_OPEN_MAX open contracts, the same
-    -- knob EX.post_deals caps the offers with.
-    for i = 1, EX.opt("fwd_max") + EX.FWD_OPEN_MAX do
-        holder:CreateComponent(EX.ROW .. "_fw" .. i, row_file)
-    end
-    -- AND THE INDEX'S ONE ROW. Its members draw on their own house rows.
-    holder:CreateComponent(EX.ROW .. "_idx", row_file)
-    -- AND THE THEMED FUNDS' ROWS, the index's row being the first of EX.FUND_ROWS.
-    for i = 2, EX.FUND_ROWS do
-        holder:CreateComponent(EX.ROW .. "_fd" .. i, row_file)
-    end
-    -- AND THE LOG'S, one per entry it can hold, so the whole log is drawn once and scrolled.
-    for i = 1, EX.LOG_MAX do
-        holder:CreateComponent(EX.ROW .. "_lg" .. i, row_file)
-    end
-    -- AND THE BONDS PAGE'S: bond_max offers a side above EX.BOND_OPEN_MAX open a side.
-    for i = 1, 2 * EX.opt("bond_max") + 2 * EX.BOND_OPEN_MAX do
-        holder:CreateComponent(EX.ROW .. "_bd" .. i, row_file)
-    end
-    EX.built = true
+    EX.built, EX.laid = true, nil
     EX.layout()
     EX.say("ui", "panel built with " .. #EX.instruments() .. " rows")
     return true
@@ -7914,204 +7844,146 @@ end
 -- ABSOLUTE screen coordinates is the only thing that positions them, so every offset is here.
 -- Entries are { name, x, y, width }. x, y are offsets from the parent's top-left; WIDTH is
 -- optional and, where given, is applied with SetCanResizeWidth/Resize on every layout pass.
--- The width is not decoration: text CLIPS to its component. The stats view puts a faction
--- name where "Trend" sits, so both tables carry explicit widths and switching back restores
--- the trade view's exactly.
--- Header x offsets are the row's plus the 20px rows_holder inset. Keep them in step: the
--- generator selftest asserts it, for both modes.
--- THE SELL COLUMN shows what one lot pays after the 10% cut, the one number a player needs
--- before closing a position.
---
--- A 56px hdr_supply needs 12px of clear space after it (a header box sized to its own label
--- has no slack, so the box gap IS the text gap). That gap is exactly 12, and the 46px hdr_trend
--- leaves 2px before hdr_spark, so this table has no room left: another
--- column means narrowing row_name or dropping the sparkline.
+-- The width is not decoration: text CLIPS to its component.
+-- A header's x is its column's plus EX.PAGE_X. Keep them in step: the generator selftest asserts it.
+
+-- WHAT EVERY PAGE CARRIES: the rail, the page's title, the close button and the foot. A page's own table adds to this
+-- and may place any of it again (EX.panel_layout).
+EX.PANEL_LAYOUT_SHELL = {
+    { "rail_smoke",      4,   0, 220 },
+    { "panel_border",    0,   0, 1148 },
+    { "rail_crest",     20,  19 },
+    { "rail_name1",     76,  20, 144 },
+    { "rail_name2",     76,  42, 144 },
+    { "rail_head",      14,  82, 202 },
+    { "rail_rule",     223,   6,   1 },
+    { "rail_foot",      14, 656, 202 },
+    { "tab_lit",         8,  90 },
+    { "derpy_chd_ex_tab_trade",    8,  90 },
+    { "derpy_chd_ex_tab_stats",    8, 152 },
+    { "derpy_chd_ex_tab_offer",    8, 214 },
+    { "derpy_chd_ex_tab_houses",   8, 276 },
+    { "derpy_chd_ex_tab_deals",    8, 338 },
+    { "derpy_chd_ex_tab_log",      8, 400 },
+    { "derpy_chd_ex_tab_help",     8, 660 },
+    { "badge_offer",   168, 230,  48 },
+    { "badge_deals",   182, 354,  34 },
+    { "title_text",    244,  14, 826 },
+    { "sub_title",     244,  51, 826 },
+    { "title_rule",    242,  82, 888 },
+    { "close_button", 1092,  24 },
+    { "foot_rule",     242, 685, 888 },
+    { "footer_text",   244, 694, 884 },
+    { "footer_text2",  244, 694, 884 },
+}
+
 EX.PANEL_LAYOUT = {
-    { "title_text",    20,  14 },
-    { "hdr_name",      54,  50, 140 },
-    { "hdr_price",    198,  50,  74 },
-    { "hdr_sell",     276,  50,  74 },
-    { "hdr_supply",   354,  50,  56 },
-    -- 46, NOT 36. With textxoffset=4 a 36px box leaves the label 32px, and "Trend" is
-    -- 33.5px: it drew "Tr...". check_header_labels subtracts the offset. 46 is the ceiling
-    -- here: hdr_spark starts at 470.
-    { "hdr_trend",    422,  50,  46 },
-    -- 108 = EX.SPARK_BARS * 9, the strip's own width. hdr_spark is RIGHT-aligned (the
-    -- bars fill from the right, so an early campaign draws three of them at the far end),
-    -- and right-aligning to a box narrower than the strip would put the label 8px inside
-    -- the newest bar. The generator selftest pins the two together.
-    { "hdr_spark",    470,  50, 108 },
-    { "hdr_hold",     580,  50,  88 },
-    -- THE AMOUNT CLUSTER, in the 232px the header row leaves right of hdr_hold (which ends at
-    -- 668) - directly above the rows' own Buy and Sell columns at 654 and 762, because that is
-    -- what it governs.
-    { "btn_amt_down", 676,  46,  26 },
-    { "btn_amount",   706,  46, 130 },
-    { "btn_amt_up",   840,  46,  26 },
-    { "rows_holder",   20,  78 },
-    -- BOTH FOOTERS KEEP THE FULL 880: they reach 114 and 118 characters at worst case in a
-    -- box that holds ~131, so the nav cluster has its own strip below them.
-    { "footer_text",   20, 636 },
-    { "footer_text2",  20, 662 },
-    { "close_button", 876,  14 },
-    { "btn_help",     838,  14 },
-    -- THE NAV STRIP, 696..726 in a 736-tall panel. Right edge at 906, the same as
-    -- close_button's, so the two controls line up down the right-hand side. nav_page is
-    -- Center-aligned in its 44px box, so "1/4" and "4/4" do not shuffle sideways as you page.
-    -- THESE NINE ROWS ARE REPEATED, BYTE FOR BYTE, IN ALL TEN PANEL LAYOUT TABLES.
-    -- (Written without the EX-dot-PANEL-LAYOUT spelling on purpose: gen_exchange_ui.py
-    -- finds the layout tables by regex over this file, and that name inside a COMMENT is
-    -- enough to invent a table it then cannot find.)
-    -- KEPT DELIBERATELY. Extracting it to one EX.TAB_STRIP means editing the eight regexes
-    -- across gen_zharr_exchange.py and gen_exchange_ui.py that read these tables AS TEXT, and
-    -- getting one wrong yields a geometry check that silently sees no tabs and passes.
-    -- gen_exchange_ui.py's tab-strip check measures each tab's right edge against its
-    -- neighbour and against derpy_chd_ex_prev, per table, so a bad ten-place edit is LOUD.
-    { "derpy_chd_ex_tab_trade", 20, 698, 108 },
-    { "derpy_chd_ex_tab_stats", 136, 698, 108 },
-    { "derpy_chd_ex_tab_offer", 252, 698, 108 },
-    { "derpy_chd_ex_tab_houses", 368, 698, 108 },
-    { "derpy_chd_ex_tab_deals", 484, 698, 108 },
-    { "derpy_chd_ex_tab_log",   600, 698, 108 },
-    { "derpy_chd_ex_prev", 774, 696 },
-    { "nav_page",     816, 701,  44 },
-    { "derpy_chd_ex_mode", 876, 696 },
-    -- TRADE'S SECTION BUTTONS, where Houses and Deals carry theirs.
-    { "derpy_chd_ex_sub_1", 484,  16, 108 },
-    { "derpy_chd_ex_sub_2", 600,  16, 108 },
-    { "derpy_chd_ex_sub_3", 716,  16, 108 },
+    { "title_text",    244,  14, 514 },
+    { "sub_title",     244,  51, 514 },
+    { "derpy_chd_ex_sub_1", 768, 24, 100 },
+    { "derpy_chd_ex_sub_2", 872, 24, 100 },
+    { "derpy_chd_ex_sub_3", 976, 24, 100 },
+    { "sub_on",        768,  24, 100 },
+    { "chip_1",        242,  94, 215 }, { "chip_1_icon",   255, 107 },
+    { "chip_1_head",   290,  99, 159 }, { "chip_1_val",    290, 118, 159 },
+    { "chip_2",        466,  94, 215 }, { "chip_2_icon",   479, 107 },
+    { "chip_2_head",   514,  99, 159 }, { "chip_2_val",    514, 118, 159 },
+    { "chip_3",        690,  94, 215 }, { "chip_3_icon",   703, 107 },
+    { "chip_3_head",   738,  99, 159 }, { "chip_3_val",    738, 118, 159 },
+    { "chip_4",        914,  94, 215 }, { "chip_4_icon",   927, 107 },
+    { "chip_4_head",   962,  99, 159 }, { "chip_4_val",    962, 118, 159 },
+    { "hdr_name",      281, 155, 140 },
+    { "hdr_supply",    422, 155,  56 },
+    { "hdr_spark",     486, 155, 100 },
+    { "hdr_price",     612, 155,  84 },
+    { "hdr_sell",      696, 155,  82 },
+    { "hdr_hold",      784, 155,  52 },
+    { "hdr_rent",      839, 155,  55 },
+    -- THE AMOUNT CLUSTER, over the rows' own Buy and Sell columns, because that is what it governs.
+    { "btn_amt_down",  902, 151,  30 },
+    { "btn_amount",    934, 151, 138 },
+    { "btn_amt_up",   1074, 151,  30 },
+    { "head_rule",     242, 180, 870 },
+    { "rows_holder",   242, 181 },
 }
 
--- TRADE PAGE 2. Names no header and no row cell, so EX.layout hides every one of them, and
--- names none of page 1's columns, so none of them can be left at stale coordinates. The
--- tabs, the nav strip and both footers keep the positions they have on every other view -
--- paging must not move the furniture.
+-- NO ROW IS DRAWN ON THE CHART (EX.all_rows), and the standing order is a card beside the plot. The plot starts
+-- CHART_GUT right of the page's edge, for the y scale. The three grid ys are where EX.draw_chart puts a bar top for
+-- that price: the low one is CHART_FLOOR above the plot's foot. A label's y is its rule's less 11.
 EX.PANEL_LAYOUT_CHART = {
-    { "title_text",    20,  14 },
-    -- The commodity icon and its name, the same pairing every list row draws.
-    { "chart_icon",    20,  65 },
-    { "chart_title",   50,  64, 850 },
-    -- THE PLOT STARTS AT 86, NOT 20: 20..80 is the y scale gutter and 80..86 is its air.
-    -- 86 + 40 * EX.CHART_PITCH = 886, against a panel content edge at 900.
-    { "chart",         86, 110 },
-    -- THE Y SCALE. Right-aligned into the gutter, and the three y values are NOT thirds
-    -- of the box - they are where EX.draw_chart actually puts a bar top for that price.
-    -- hi is CHART_TOP; lo is CHART_TOP + CHART_H - CHART_FLOOR, because the lowest price
-    -- draws a CHART_FLOOR-tall stub rather than nothing at all.
-    { "chart_y_hi",    20, 101,  60 },
-    { "chart_y_mid",   20, 248,  60 },
-    { "chart_y_lo",    20, 395,  60 },
-    -- AND THE RULE EACH LABEL NAMES, running the width of the plot. The y is the LABEL's
-    -- y plus 9, because the label is an 18px box centred on the line - so these three
-    -- numbers and the three above cannot be edited independently without the rule and its
-    -- own value drifting apart, which check_chart_geometry is what stops.
-    { "chart_grid_hi",  86, 110, 800 },
-    { "chart_grid_mid", 86, 257, 800 },
-    { "chart_grid_lo",  86, 404, 800 },
-    -- THE X SCALE, three fixed ticks under bars 0, 20 and 39. A tick with no bar over it
-    -- is written blank by EX.draw_chart, which is why they can be fixed at all.
-    { "chart_x_left",  86, 414,  90 },
-    { "chart_x_mid",  449, 414,  90 },
-    { "chart_x_right",792, 414,  90 },
-    { "chart_axis",    20, 436, 880 },
-    { "chart_stats",   20, 458, 880 },
-    { "chart_note",    20, 480, 880 },
-    -- THE TICKET, in the dead space between the chart's note and the footers. Named here and
-    -- nowhere else, so EX.layout hides all seven on every other view.
-    { "ord_side",     20, 508, 100 },
-    { "ord_cmp",     128, 508, 140 },
-    { "ord_down",    276, 508,  40 },
-    { "ord_price",   324, 508, 100 },
-    { "ord_up",      432, 508,  40 },
-    { "ord_place",   480, 508, 100 },
-    -- THE AMOUNT, STEPPED. Same idiom as the price stepper three cells left, and for the
-    -- same reason: the ladder button jumps to a round size, these reach the one in between.
-    { "ord_qty_down", 596, 508, 26 },
-    { "ord_qty",      626, 508, 130 },
-    { "ord_qty_up",   760, 508,  26 },
-    { "ord_standing", 20, 540, 880 },
-    -- WHAT IT MOVES AND WHAT IT COSTS, in goods and gold - see EX.amount_line.
-    { "ord_cost",     20, 566, 880 },
-    { "footer_text",   20, 636 },
-    { "footer_text2",  20, 662 },
-    { "close_button", 876,  14 },
-    { "btn_help",     838,  14 },
-    { "derpy_chd_ex_tab_trade", 20, 698, 108 },
-    { "derpy_chd_ex_tab_stats", 136, 698, 108 },
-    { "derpy_chd_ex_tab_offer", 252, 698, 108 },
-    { "derpy_chd_ex_tab_houses", 368, 698, 108 },
-    { "derpy_chd_ex_tab_deals", 484, 698, 108 },
-    { "derpy_chd_ex_tab_log",   600, 698, 108 },
-    { "derpy_chd_ex_prev", 774, 696 },
-    { "nav_page",     816, 701,  44 },
-    { "derpy_chd_ex_mode", 876, 696 },
-    -- TRADE'S SECTION BUTTONS, where Houses and Deals carry theirs.
-    { "derpy_chd_ex_sub_1", 484,  16, 108 },
-    { "derpy_chd_ex_sub_2", 600,  16, 108 },
-    { "derpy_chd_ex_sub_3", 716,  16, 108 },
+    { "title_text",    244,  14, 514 },
+    { "sub_title",     244,  51, 514 },
+    { "derpy_chd_ex_sub_1", 768, 24, 100 },
+    { "derpy_chd_ex_sub_2", 872, 24, 100 },
+    { "derpy_chd_ex_sub_3", 976, 24, 100 },
+    { "sub_on",        768,  24, 100 },
+    { "chart_note",    244,  85, 626 },
+    { "chart",         294, 118 },
+    { "chart_grid_hi",  294, 118, 566 },
+    { "chart_grid_mid", 294, 330, 566 },
+    { "chart_grid_lo",  294, 542, 566 },
+    { "chart_base",    294, 548, 566 },
+    { "chart_y_hi",    242, 107,  44 },
+    { "chart_y_mid",   242, 319,  44 },
+    { "chart_y_lo",    242, 531,  44 },
+    { "chart_x_left",  294, 554, 120 },
+    { "chart_x_mid",   517, 554, 120 },
+    { "chart_x_right", 740, 554, 120 },
+    { "chip_1",        242, 622, 215 }, { "chip_1_head",   258, 627, 183 }, { "chip_1_val",    258, 646, 183 },
+    { "chip_2",        466, 622, 215 }, { "chip_2_head",   482, 627, 183 }, { "chip_2_val",    482, 646, 183 },
+    { "chip_3",        690, 622, 215 }, { "chip_3_head",   706, 627, 183 }, { "chip_3_val",    706, 646, 183 },
+    { "chip_4",        914, 622, 215 }, { "chip_4_head",   930, 627, 183 }, { "chip_4_val",    930, 646, 183 },
+    { "ord_card",      882,  98, 248 },
+    { "chart_icon",    899, 111 },
+    { "ord_title",     942, 110, 172 },
+    { "ord_sub",       942, 130, 178 },
+    { "ord_line1",     896, 158, 220 },
+    { "ord_lab_side",  898, 166, 216 },
+    { "ord_buy",       898, 188, 106 },
+    { "ord_sell",     1008, 188, 106 },
+    { "ord_side_on",   898, 188, 106 },
+    { "ord_lab_cmp",   898, 234, 216 },
+    { "ord_le",        898, 256, 106 },
+    { "ord_ge",       1008, 256, 106 },
+    { "ord_cmp_on",    898, 256, 106 },
+    { "ord_lab_price", 898, 302, 216 },
+    { "ord_down",      898, 324,  36 },
+    { "ord_price",     938, 324, 136 },
+    { "ord_up",       1078, 324,  36 },
+    { "ord_lab_qty",   898, 370, 216 },
+    { "ord_qty_down",  898, 392,  36 },
+    { "ord_qty",       938, 392, 136 },
+    { "ord_qty_up",   1078, 392,  36 },
+    { "ord_line2",     896, 446, 220 },
+    { "ord_cost",      898, 454, 216 },
+    { "ord_standing",  898, 476, 216 },
+    { "ord_standing2", 898, 496, 216 },
+    { "ord_place",     898, 524, 216 },
 }
 
--- EMPTY ON PURPOSE. Every row cell is hidden by EX.layout because nothing names it, and
--- EX.mode_instruments returns an empty list on this page so no row is drawn at all.
-EX.ROW_LAYOUT_CHART = {}
-
--- TRADE PAGE 3. The standing-order ledger, one row per order, reusing the trade row shape.
--- Names no price/sell/supply/spark header, so EX.layout hides all of them.
+-- THE STANDING ORDERS, a card each. They are set on the chart page.
 EX.PANEL_LAYOUT_ORDERS = {
-    { "title_text",    20,  14 },
-    { "hdr_name",      54,  50, 170 },
-    -- The order sentence gets the width the sparkline and the two price columns had.
-    { "hdr_trend",    240,  50, 320 },
-    { "hdr_price",    574,  50,  74 },
-    { "rows_holder",   20,  78 },
-    -- THE TICKET, at the same coordinates the chart page gives it. Named by BOTH tables on
-    -- purpose: the chart page answers to deep_history and the ledger to orders, so with
-    -- deep_history off this is the only page an order can be placed from. Twelve rows of
-    -- ledger end at y 414, so this sits in the same dead space here as it does there.
-    { "ord_side",     20, 508, 100 },
-    { "ord_cmp",     128, 508, 140 },
-    { "ord_down",    276, 508,  40 },
-    { "ord_price",   324, 508, 100 },
-    { "ord_up",      432, 508,  40 },
-    { "ord_place",   480, 508, 100 },
-    -- THE AMOUNT, STEPPED. Same idiom as the price stepper three cells left, and for the
-    -- same reason: the ladder button jumps to a round size, these reach the one in between.
-    { "ord_qty_down", 596, 508, 26 },
-    { "ord_qty",      626, 508, 130 },
-    { "ord_qty_up",   760, 508,  26 },
-    { "ord_standing", 20, 540, 880 },
-    -- WHAT IT MOVES AND WHAT IT COSTS, in goods and gold - see EX.amount_line.
-    { "ord_cost",     20, 566, 880 },
-    { "footer_text",   20, 636 },
-    { "footer_text2",  20, 662 },
-    { "close_button", 876,  14 },
-    { "btn_help",     838,  14 },
-    { "derpy_chd_ex_tab_trade", 20, 698, 108 },
-    { "derpy_chd_ex_tab_stats", 136, 698, 108 },
-    { "derpy_chd_ex_tab_offer", 252, 698, 108 },
-    { "derpy_chd_ex_tab_houses", 368, 698, 108 },
-    { "derpy_chd_ex_tab_deals", 484, 698, 108 },
-    { "derpy_chd_ex_tab_log",   600, 698, 108 },
-    { "derpy_chd_ex_prev", 774, 696 },
-    { "nav_page",     816, 701,  44 },
-    { "derpy_chd_ex_mode", 876, 696 },
-    -- TRADE'S SECTION BUTTONS, where Houses and Deals carry theirs.
-    { "derpy_chd_ex_sub_1", 484,  16, 108 },
-    { "derpy_chd_ex_sub_2", 600,  16, 108 },
-    { "derpy_chd_ex_sub_3", 716,  16, 108 },
+    { "title_text",    244,  14, 514 },
+    { "sub_title",     244,  51, 514 },
+    { "derpy_chd_ex_sub_1", 768, 24, 100 },
+    { "derpy_chd_ex_sub_2", 872, 24, 100 },
+    { "derpy_chd_ex_sub_3", 976, 24, 100 },
+    { "sub_on",        768,  24, 100 },
+    { "rows_holder",   242,  94 },
+    { "empty_text",    256, 102, 850 },
 }
 
--- btn_buy IS THE CANCEL BUTTON, and btn_sell is deliberately not placed. Same idiom as the
--- offerings view, where btn_buy is "Sacrifice": the click handler branches on which view it
--- is in, so a placed btn_sell here would be a live Sell button sitting over a Cancel column.
--- gen_exchange_ui.py asserts that for the offerings view already; extend it to this one.
+-- btn_buy IS THE CANCEL BUTTON, and btn_sell is deliberately not placed: a placed btn_sell here would be a live Sell
+-- button beside Cancel.
 EX.ROW_LAYOUT_ORDERS = {
-    { "divider",      6, 26 },
-    { "icon",         6,  2 },
-    { "row_name",    34,  5, 170 },
-    { "row_trend",  220,  5, 320 },
-    { "row_price",  554,  5,  74 },
-    { "btn_buy",    654,  1 },
+    { "band",         0,  0, 870 },
+    { "divider",      0, 55, 870 },
+    { "icon",        12, 10 },
+    { "row_name",    64,  6, 440 },
+    { "row_trend",   64, 30, 480 },
+    { "lab_price",  560,  7, 120 },
+    { "row_price",  560, 27, 120 },
+    { "btn_buy",    744, 11, 118 },
 }
 
 -- WHICH ORDER A ROW IS. NOT resolved through EX.res_of_row: rows elsewhere are one per
@@ -8145,91 +8017,71 @@ function EX.fwd_of_row(id)
     return n
 end
 
--- Rows are 28px apart, so every child has to fit inside 28 or it bleeds into the next row.
+-- A goods row is 28 tall, so every child has to fit inside 28 or it bleeds into the next one. The held figure lifts
+-- three to make room for its stockpile pieces (EX.draw_held).
 EX.ROW_LAYOUT = {
-    { "divider",      6, 26 },
-    { "icon",         6,  2 },
-    { "row_name",    34,  5, 140 },
-    { "row_price",  178,  5,  74 },
-    { "row_sell",   256,  5,  74 },
-    { "row_supply", 334,  5,  56 },
-    { "row_trend",  402,  5,  30 },
-    { "spark",      450,  1 },
-    -- "600  -300g" is ~62px at size 12, so 88 holds the widest holding this can print.
-    { "row_hold",   560,  5,  88 },
-    { "btn_buy",    654,  1 },
-    { "btn_sell",   762,  1 },
+    { "band",         0,  0, 870 },
+    { "divider",      0, 27, 870 },
+    { "icon",         8,  2 },
+    { "row_name",    39,  4, 140 },
+    { "row_supply", 180,  4,  56 },
+    { "spark",      244,  4 },
+    { "row_trend",  345,  4,  24 },
+    { "row_arrow",  349,  5 },
+    { "row_price",  370,  4,  84 },
+    { "row_sell",   454,  4,  82 },
+    { "row_hold",   542,  4,  52 },
+    { "pips",       538, 22,  56 },
+    { "row_rent",   597,  4,  55 },
+    { "btn_buy",    660,  0,  99 },
+    { "btn_sell",   763,  0,  99 },
 }
 
--- THE STATS VIEW. Same components, different places, different widths, different text. The two
--- trade buttons are hidden, which is what frees 200px for a faction name.
---   row_name   Commodity          row_price  the top holder's share
---   row_supply total output       row_hold   the cartel premium in gold
---   row_trend  the top holder     spark      unchanged, price history reads in both views
+-- THE STATS VIEW. Same components, different places, different widths, different text.
+--   row_name   the good           row_price  the top holder's share, over a bar of it
+--   row_supply total output       row_hold   the cartel premium
+--   row_trend  the top holder, beside its crest
 EX.PANEL_LAYOUT_STATS = {
-    { "title_text",    20,  14 },
-    { "hdr_name",      54,  50, 170 },
-    { "hdr_supply",   240,  50,  60 },
-    { "hdr_trend",    320,  50, 190 },
-    { "hdr_price",    532,  50,  70 },
-    { "hdr_hold",     616,  50, 120 },
-    { "hdr_spark",    780,  50, 108 },
-    { "rows_holder",   20,  78 },
-    -- BOTH FOOTERS KEEP THE FULL 880: they reach 114 and 118 characters at worst case in a
-    -- box that holds ~131, so the nav cluster has its own strip below them.
-    { "footer_text",   20, 636 },
-    { "footer_text2",  20, 662 },
-    { "close_button", 876,  14 },
-    { "btn_help",     838,  14 },
-    -- THE NAV STRIP, 696..726 in a 736-tall panel. Right edge at 906, the same as
-    -- close_button's, so the two controls line up down the right-hand side. nav_page is
-    -- Center-aligned in its 44px box, so "1/4" and "4/4" do not shuffle sideways as you page.
-    { "derpy_chd_ex_tab_trade", 20, 698, 108 },
-    { "derpy_chd_ex_tab_stats", 136, 698, 108 },
-    { "derpy_chd_ex_tab_offer", 252, 698, 108 },
-    { "derpy_chd_ex_tab_houses", 368, 698, 108 },
-    { "derpy_chd_ex_tab_deals", 484, 698, 108 },
-    { "derpy_chd_ex_tab_log",   600, 698, 108 },
-    { "derpy_chd_ex_prev", 774, 696 },
-    { "nav_page",     816, 701,  44 },
-    { "derpy_chd_ex_mode", 876, 696 },
+    { "hdr_name",      281,  94, 150 },
+    { "hdr_supply",    432,  94,  60 },
+    { "hdr_trend",     562,  94, 176 },
+    { "hdr_price",     742,  94, 100 },
+    { "hdr_hold",      852,  94, 120 },
+    { "hdr_spark",    1012,  94, 100 },
+    { "head_rule",     242, 119, 870 },
+    { "rows_holder",   242, 121 },
 }
 
 EX.ROW_LAYOUT_STATS = {
-    { "divider",      6, 26 },
-    { "icon",         6,  2 },
-    { "row_name",    34,  5, 170 },
-    { "row_supply", 220,  5,  60 },
-    { "row_trend",  300,  5, 190 },
-    { "row_price",  512,  5,  70 },
-    -- 120 from 596, not 100 from 616: "Cartel premium" at Large's body_16 needs ~138px. Grown
-    -- LEFTWARD, so the right-aligned figures keep their edge at 716.
-    { "row_hold",   596,  5, 120 },
-    { "spark",      760,  1 },
+    { "band",         0,  0, 870 },
+    { "divider",      0, 27, 870 },
+    { "icon",         8,  2 },
+    { "row_name",    39,  4, 150 },
+    { "row_supply", 190,  4,  60 },
+    { "crest",      290,  2 },
+    { "row_trend",  320,  4, 176 },
+    { "row_price",  500,  1, 100 },
+    { "bar_bg",     500, 22, 100 },
+    { "bar_a",      500, 22, 100 },
+    { "bar_r",      500, 22, 100 },
+    { "row_hold",   610,  4, 120 },
+    { "spark",      770,  4 },
 }
 
--- THE GUIDE, one line per row component, PAGED: each page is held to the row count.
+-- THE GUIDE, one line per row, in one scrolling list. The two parts are kept apart because EX.bind_race rewrites two
+-- lines by their place in one.
 --
--- IT REUSES THE ROWS. rows_holder already creates one row per instrument and every row already
--- has a name cell and a wide cell, so the guide is a relabelling rather than a second panel:
--- no new file, no new GUID range, no second set of textures. The ceiling is the row count, and
--- check_help_lines() holds every PAGE to it, not just the first.
---
--- Column 2 is 620px and the font is ~6.7px/char, so a line has about 92 characters.
--- check_help_lines() measures every line of every page; nothing else would catch a clip.
+-- tools/preview_exchange.py --selftest measures every line, with every race's names in it.
 EX.HELP_PAGES = {
-    { -- PAGE 1: the market
+    { -- THE MARKET
         { "Buy / Sell",   "What a lot costs, and what one pays you. The gap is the house's cut." },
         { "Output",       "Units the whole world makes per turn. Buying never consumes it." },
-        { EX.TREND_UP .. " / " .. EX.TREND_DOWN,
-                          "The price rose or fell since last turn. A dash means it held still." },
+        { "Arrows",       "Green: the price rose since last turn. Red: it fell. A dash means it held still." },
         { EX.TREND_CAP .. " / " .. EX.TREND_FLOOR,
                           "The price is at its highest or lowest limit and cannot move further that way." },
         { "Last 12 turns", "One bar per turn of this good's price. Taller costs more." },
-        { "Held",         "Units you own. They are yours until you sell them." },
-        -- ONE QUOTED STRING, not a concatenation: check_help_lines() takes the LAST quoted
-        -- literal in an entry as the whole sentence, so a concatenation would measure short.
-        { "Rent",         "0.5g per unit per turn, whatever it's worth: cheap bulk hurts, dense goods almost free." },
+        { "Held",         "Units you own. The bar under them fills towards the next stockpile bonus." },
+        { "Rent",         "0.5 gold a unit each turn, whatever it's worth: cheap bulk hurts, dense goods almost free." },
         { "Stockpile 100", "Hold 100 of one good and it grants a standing bonus while you hold." },
         { "Warehouse 300", "Hold 300 and the bonus doubles. Same as burning them on the altar." },
         { "Vaults 600",   "Hold 600 and it triples." },
@@ -8240,11 +8092,11 @@ EX.HELP_PAGES = {
         { "Unwanted",     "Nobody wants these. Prices are falling." },
         { "Shaken",       "A settlement making this was just hit. The spike fades in ~3 turns." },
         -- THE HOUSES VIEW.
-        { "Div",          "Houses pay 2% of their price per share, every turn: it just arrives, no altar needed." },
+        { "Dividend",     "Houses pay 2% of their price per share, every turn: it just arrives, no altar needed." },
         { "Delisted",     "A house's capital falls: taken by you pays 1.25x, by anyone else 0.5x." },
-        { "House Sell",   "Sell still pays 10% under Buy here too. Div shows the dividend, not the sell price." },
+        { "House Sell",   "Sell still pays 10% under Buy here too. The Dividend column is not the sell price." },
     },
-    { -- PAGE 2: the guild
+    { -- THE GUILD
         { "Guild",        "A Chaos Dwarf house trades here; so do trading partners. One is across every deal." },
         { "Their holdings", "What the other houses hold moves the price, the same way your own buying does." },
         { "Markup",       "A house that dislikes you charges more and pays less. Sign anything and it stops." },
@@ -8256,15 +8108,12 @@ EX.HELP_PAGES = {
         -- l2_sell is a difficulty knob, and this static line is measured, not resolved. The
         -- Sell column carries the live figure.
         { "Forge goods",  "Armaments and Raw Materials sell back at a loss set by difficulty." },
-        -- THE FOOTER'S OWN NUMBER, explained. "Worth" is a sell-side figure and a player who
-        -- read it as the buy-side total would think the spread had eaten their money.
-        { "Worth",        "What all you hold would fetch if sold now, after the spread, not before." },
-        -- FORWARD CONTRACTS, page 2 of the Deals tab.
+        -- A sell-side figure: a player who read it as the buy-side total would think the spread
+        -- had eaten their money.
+        { "Goods and shares", "What all you hold would fetch if sold now, after the spread, not before." },
         { "Contract",     "A price agreed now for goods delivered later. Nothing moves until that turn." },
         { "Short",        "Lots nobody can deliver are paid in gold at the gap to market. War does not cancel them." },
-        -- THE FUNDS, the Houses tab's Funds page: the index and the themed funds.
         { "Fund",         "One lot of every house or good in a basket. A house that dies leaves at the wind-up rate." },
-        -- WAR BONDS AND LOANS, the page after the index.
         { "Bond",         "Gold you lend a house at war. It pays each turn and repays at the end, or early for less." },
         { "Loan",         "Gold a house at peace lends you. You pay it each turn and the whole sum at the end." },
     },
@@ -8272,13 +8121,10 @@ EX.HELP_PAGES = {
 
 -- WHICH GUIDE LINES CARRY THE PATRON'S NAME, and which the guild's. Named rather than
 -- inlined at the rewrite site in EX.bind_race: adding one line to page 1 above the Offerings
--- entry would otherwise silently replace an unrelated sentence with the offerings one, and
--- check_help_lines measures lengths, not meanings. Both are asserted there by content.
+-- entry would otherwise silently replace an unrelated sentence with the offerings one.
+-- check_help_line_indices asserts both by content.
 EX.HELP_OFFER_LINE = 11
 EX.HELP_GUILD_LINE = 1
-
-EX.help_page = 1   -- VIEW STATE ONLY, never saved: the guide always opens on page 1. See
-                    -- EX.help_lines() below and the reset in the help-button click handler.
 
 -- THE GUIDE'S NUMBERS, READ LIVE. Each of these lines quotes an MCT setting (or, for the
 -- offering, a price that rises with every offering made), and the literal above is only its
@@ -8286,14 +8132,14 @@ EX.help_page = 1   -- VIEW STATE ONLY, never saved: the guide always opens on pa
 -- builder returns its literal word for word at the defaults; check_layout holds it to that.
 EX.HELP_LIVE = {
     ["Rent"] = function()
-        return EX.num(EX.opt("carry_per_unit")) .. "g per unit per turn, whatever it's worth: "
+        return EX.num(EX.opt("carry_per_unit")) .. " gold a unit each turn, whatever it's worth: "
             .. "cheap bulk hurts, dense goods almost free."
     end,
     ["Offerings"] = function()
         return "Burn " .. EX.offer_cost() .. " units for " .. EX.patron() .. "'s favour, "
             .. EX.OFFER_TURNS .. " turns: the quick way. Holding is the slow one."
     end,
-    ["Div"] = function()
+    ["Dividend"] = function()
         return "Houses pay " .. EX.num(EX.opt("div_yield") * 100) .. "% of their price per "
             .. "share, every turn: it just arrives, no altar needed."
     end,
@@ -8303,160 +8149,91 @@ EX.HELP_LIVE = {
     end,
     ["House Sell"] = function()
         return "Sell still pays " .. EX.num(EX.opt("spread") * 100) .. "% under Buy here too. "
-            .. "Div shows the dividend, not the sell price."
+            .. "The Dividend column is not the sell price."
     end,
 }
 
+function EX.help_count()
+    local n = 0
+    for _, page in ipairs(EX.HELP_PAGES) do n = n + #page end
+    return n
+end
+
 function EX.help_lines()
-    local page = EX.HELP_PAGES[EX.help_page] or EX.HELP_PAGES[1]
     local out = {}
-    for i, l in ipairs(page) do
-        local f = EX.HELP_LIVE[l[1]]
-        local ok, s = false, nil
-        if f then ok, s = pcall(f) end
-        out[i] = (ok and type(s) == "string") and { l[1], s } or l
+    for _, page in ipairs(EX.HELP_PAGES) do
+        for _, l in ipairs(page) do
+            local f = EX.HELP_LIVE[l[1]]
+            local ok, s = false, nil
+            if f then ok, s = pcall(f) end
+            out[#out + 1] = (ok and type(s) == "string") and { l[1], s } or l
+        end
     end
     return out
 end
 
--- The guide's own footer. Two static lines, measured by check_help_lines() like the rest.
-EX.HELP_FOOT1 = "Rent is charged every turn on all you hold, whichever way the price went."
--- NAMES THE WAY OUT. The arrows page the guide, so the help button is the only way out and
--- this line is the only place that says so.
-EX.HELP_FOOT2 = "Arrows turn the page. The help button closes the guide."
+EX.HELP_FOOT = "Rent is charged every turn on all you hold, whichever way the price went."
 
 EX.PANEL_LAYOUT_HELP = {
-    { "title_text",    20,  14 },
-    { "hdr_name",      54,  50, 200 },
-    { "hdr_trend",    260,  50, 620 },
-    { "rows_holder",   20,  78 },
-    -- BOTH FOOTERS KEEP THE FULL 880: they reach 114 and 118 characters at worst case in a
-    -- box that holds ~131, so the nav cluster has its own strip below them.
-    { "footer_text",   20, 636 },
-    { "footer_text2",  20, 662 },
-    { "close_button", 876,  14 },
-    { "btn_help",     838,  14 },
-    -- THE NAV STRIP, 696..726 in a 736-tall panel. Right edge at 906, the same as
-    -- close_button's, so the two controls line up down the right-hand side. nav_page is
-    -- Center-aligned in its 44px box, so "1/4" and "4/4" do not shuffle sideways as you page.
-    { "derpy_chd_ex_tab_trade", 20, 698, 108 },
-    { "derpy_chd_ex_tab_stats", 136, 698, 108 },
-    { "derpy_chd_ex_tab_offer", 252, 698, 108 },
-    { "derpy_chd_ex_tab_houses", 368, 698, 108 },
-    { "derpy_chd_ex_tab_deals", 484, 698, 108 },
-    { "derpy_chd_ex_tab_log",   600, 698, 108 },
-    { "derpy_chd_ex_prev", 774, 696 },
-    { "nav_page",     816, 701,  44 },
-    { "derpy_chd_ex_mode", 876, 696 },
+    { "hdr_name",      256,  94, 180 },
+    { "hdr_trend",     442,  94, 660 },
+    { "head_rule",     242, 119, 870 },
+    { "rows_holder",   242, 121 },
 }
 EX.ROW_LAYOUT_HELP = {
-    { "divider",      6, 26 },
-    { "row_name",    34,  5, 200 },
-    { "row_trend",  240,  5, 620 },
+    { "band",         0,  0, 870 },
+    { "divider",      0, 27, 870 },
+    { "row_name",    14,  4, 180 },
+    { "row_trend",  200,  4, 660 },
 }
 
--- THE INTRODUCTION. Shown once, to each player, the first time they open the panel.
---
--- NO NEW COMPONENTS. It borrows the row machinery the guide already borrows, with one cell
--- instead of two: prose across the full width. That is the whole implementation cost of this
--- view, and it is why there are no new GUIDs and no change to the .twui.xml at all.
---
--- NO DIVIDER, deliberately. The guide rules every line because its lines are entries in a
--- table; ruling a paragraph makes it look like one too.
+-- THE INTRODUCTION. Shown once, to each player, the first time they open the panel: one wide card for who they are
+-- here, then eight for how it works. The tabs beside it are the way out, and the only one.
 EX.PANEL_LAYOUT_INTRO = {
-    { "title_text",    20,  14 },
-    -- No hdr_name/hdr_trend: there are no columns to head. EX.layout hides both, and
-    -- EX.HEADERS.intro is empty rather than absent - refresh_panel walks
-    -- pairs(EX.HEADERS[EX.mode]) BEFORE it branches, so a missing entry indexes nil and takes
-    -- the whole refresh down the first time anyone reaches the view.
-    { "rows_holder",   20,  78 },
-    { "footer_text",   20, 636 },
-    { "footer_text2",  20, 662 },
-    { "close_button", 876,  14 },
-    { "btn_help",     838,  14 },
-    -- THE TAB STRIP IS THE WAY OUT, and the only one. There is no dismiss button because the
-    -- five buttons the player is about to use are already on screen and the last line points
-    -- at them; a sixth button whose whole job is "stop showing this" would be a control the
-    -- panel never needs again.
-    { "derpy_chd_ex_tab_trade", 20, 698, 108 },
-    { "derpy_chd_ex_tab_stats", 136, 698, 108 },
-    { "derpy_chd_ex_tab_offer", 252, 698, 108 },
-    { "derpy_chd_ex_tab_houses", 368, 698, 108 },
-    { "derpy_chd_ex_tab_deals", 484, 698, 108 },
-    { "derpy_chd_ex_tab_log",   600, 698, 108 },
-    { "derpy_chd_ex_prev", 774, 696 },
-    { "nav_page",     816, 701,  44 },
-    { "derpy_chd_ex_mode", 876, 696 },
+    { "intro_1",       242,  96, 888 }, { "intro_1_icon",  256, 107 },
+    { "intro_1_l1",    308, 106, 808 }, { "intro_1_l2",    308, 127, 808 },
 }
-EX.ROW_LAYOUT_INTRO = {
-    -- THE SAME 6,2 AS EVERY OTHER VIEW, so the paragraphs start at 34 like the commodity
-    -- names do. Without this entry EX.draw_intro would still SHOW the cell - it sets
-    -- visibility itself - and EX.layout would never MOVE it, so every picture would draw at
-    -- whatever x the last view left it at.
-    { "icon",         6,  2 },
-    { "row_name",    34,  5, 850 },
-}
+for i = 2, 9 do
+    local x, y = ((i - 2) % 2) * 449 + 242, math.floor((i - 2) / 2) * 126 + 170
+    local id, t = "intro_" .. i, EX.PANEL_LAYOUT_INTRO
+    t[#t + 1] = { id, x, y, 439 }
+    t[#t + 1] = { id .. "_icon", x + 16, y + 16 }
+    t[#t + 1] = { id .. "_head", x + 66, y + 10, 358 }
+    for j = 1, EX.INTRO_LINES do t[#t + 1] = { id .. "_l" .. j, x + 66, y + 16 + j * 21, 358 } end
+end
 
 EX.INTRO_UNCOVERED =
     "Your people keep no altar here, but the market is open to you: buy, sell and hold."
 -- A PLAIN CRATE for a culture with no profile: there is no crest to draw when there is no
--- race table row, and the alternative - keeping whichever crest was last painted - would tell
--- an uncovered player they are somebody else.
+-- race table row.
 EX.INTRO_UNCOVERED_CREST = "resource"
 
 -- BUILT AT DRAW TIME, NOT AT FILE SCOPE. Every line that names the market, the patron or the
 -- race has to be resolved after EX.bind_race, and this file is read before any faction
--- exists. EX.TIPS and EX.HELP_PAGES are literals patched in place; this has nothing worth
--- caching.
---
--- TWO FIELDS PER LINE: the sentence, and the picture beside it. A line with no picture HIDES
--- the cell rather than leaving the last one standing (see EX.draw_intro).
---
--- A BLANK ROW BETWEEN EVERY PARAGRAPH, so nine paragraphs do not read as a wall of text.
---
--- SEVENTEEN LINES, AND THE CEILING IS THE RACE'S, NOT THE PANEL'S. EX.mode_instruments hands
--- this view COMMODITIES + LAYER2, and LAYER2 is the Chaos Dwarf pair; every other race binds
--- it empty. So a Chaos Dwarf player has 19 rows and everybody else 17, and a line past the
--- end silently never appears: the draw walks the ROWS.
---
--- WHICH IS WHY THE CLOSING INSTRUCTION IS IN THE FOOTER: it is the one line that is an
--- instruction rather than a concept, and moving it there bought back the two rows the breaks
--- needed.
+-- exists. Each is { heading, sentence, picture }; the first has no heading.
 function EX.intro_lines()
     local r = EX.rc()
     return {
-        { (r and r.intro) or EX.INTRO_UNCOVERED,
-          EX.art((r and r.crest) or EX.INTRO_UNCOVERED_CREST) },
-        { "" },
-        { "BUY AND SELL. Every good shows two prices. You buy at the higher and sell at the "
-          .. "lower; the gap is the house's cut.", EX.art("treasury") },
-        { "" },
-        { "PRICES MOVE IN STEPS. Each step is a fixed move up or down, so a price is a step "
-          .. "count rather than a number someone picked.", EX.art("dlc12_discover_up") },
-        { "" },
-        { "OUTPUT is what the whole world produces each turn. Buying never consumes it. What "
-          .. "moves a price against you is pressure.", EX.art("sphere_of_influence_size") },
-        { "" },
-        { "PRESSURE. Your own trades push the price. Every few lots you buy move it up a "
-          .. "step, and selling moves it back down.", EX.art("siege_attack") },
-        { "" },
-        { "WANTED and UNWANTED at the foot of the page are the world's appetites: who "
-          .. "wants what this turn, and who does not.", EX.art("edict_stimulate_trade") },
-        { "" },
-        { "THE WAREHOUSE. All you hold costs rent every turn, whichever way the price went.", EX.art("cargo") },
-        { "" },
-        { "OFFERINGS AND TITHES. " .. EX.patron() .. " takes goods rather than gold, and "
-          .. "remembers whether you paid.", EX.art("effect_rite") },
-        { "" },
-        { "HOUSES. Buy shares in factions: yours and your trading partners'. They pay a dividend each "
-          .. "turn, and they can die owing you.", EX.art("office") },
+        { "", (r and r.intro) or EX.INTRO_UNCOVERED, EX.art((r and r.crest) or EX.INTRO_UNCOVERED_CREST) },
+        { "Buy and sell", "Every good shows two prices. You buy at the higher and sell at the lower. The gap is the "
+            .. "house's cut.", EX.art("treasury") },
+        { "Prices move in steps", "Each step is a fixed move up or down, so a price is a step count rather than a "
+            .. "number someone picked.", EX.art("dlc12_discover_up") },
+        { "Output", "What the whole world produces each turn. Buying never consumes it. What moves a price against "
+            .. "you is pressure.", EX.art("sphere_of_influence_size") },
+        { "Pressure", "Your own trades push the price. Every few lots you buy move it up a step, and selling moves "
+            .. "it back down.", EX.art("siege_attack") },
+        { "Wanted and unwanted", "The foot of the Trade page shows what the world wants this turn, and what it does "
+            .. "not.", EX.art("edict_stimulate_trade") },
+        { "The warehouse", "All you hold costs rent every turn, whichever way the price went.", EX.art("cargo") },
+        { "Offerings and tithes", EX.patron() .. " takes goods rather than gold, and remembers whether you paid.",
+            EX.art("effect_rite") },
+        { "Houses", "Buy shares in factions: yours and your trading partners'. They pay a dividend each turn, and "
+            .. "they can die owing you.", EX.art("office") },
     }
 end
 
--- THE CLOSING INSTRUCTION, and it is these two lines rather than a row for the reason written
--- above EX.intro_lines: the page is exactly as long as the shortest race's holder.
-EX.INTRO_FOOT1 = "Click a tab below to begin. The ? button opens the full guide, in more detail."
-EX.INTRO_FOOT2 = "This page will not be shown again. Nothing here has cost you anything: no trade is made until you make it."
+EX.INTRO_FOOT = "Pick a tab on the left to begin. Nothing is traded until you trade it."
 
 -- THE LOG. Why the Exchange did what it did, in the player's own words rather than a number.
 --
@@ -8472,7 +8249,7 @@ EX.INTRO_FOOT2 = "This page will not be shown again. Nothing here has cost you a
 EX.MODE_LOG = "log"
 -- 120, NOT 60: with the guild's books, the dividends and the appetite each taking a line, 60
 -- held about a dozen turns and dropped the player's OWN trades. Every entry is drawn, newest
--- first, and the list scrolls; without the list only the newest EX.MAX_ROWS show.
+-- first, under its turn, and the list scrolls; without the list only the top of it shows.
 EX.LOG_MAX = 120
 EX.LOG = {}
 -- ONE PACKED STRING, the shape EX.SAVE_HOUSES and EX.SAVE_BOOK already use. A log that emptied
@@ -8572,11 +8349,9 @@ function EX.log_lines()
             function(k) return EX.faction_display(k) end))
         -- THIRD FIELD IS THE KEY, and it is what the row's icon is painted from - not the
         -- row's own instrument, which has nothing to do with the line that landed in it.
-        out[#out + 1] = { "T" .. tostring(e[1]) .. "  " .. subj, detail, e[4] or "" }
-    end
-    if #out == 0 then
-        out[1] = { "Nothing yet",
-                   "Trades, refusals and closures are recorded here as they happen.", "" }
+        -- "2400g" IS WHAT THE SAVE HOLDS, "2,400 gold" what is drawn. The turn is the heading's (EX.list_heads).
+        detail = string.gsub(detail .. " ", "(%d+)g([^%w])", function(n, c) return EX.comma(n) .. " gold" .. c end)
+        out[#out + 1] = { subj, string.sub(detail, 1, #detail - 1), e[4] or "" }
     end
     return out
 end
@@ -8647,172 +8422,133 @@ end
 -- THE STATE CHECK. Records what CHANGED rather than what is true, so a standing closure does
 -- not write a line every turn.
 --
--- CALLED FROM TWO PLACES, both under pcall while the Log view is open: EX.ensure_list, before
--- it sizes the list, and EX.refresh_panel.
+-- CALLED FROM TWO PLACES, both under pcall while the Log view is open: EX.layout, before it
+-- sizes the list, and EX.refresh_panel.
 -- Not at turn start, and not after a trade. So edges are detected at DRAW time: a closure
 -- that opens and lifts again while the Log view was never opened is never recorded.
-EX.log_seen = {}
-function EX.log_scan()
+--
+-- FOUND WHILE DRAWING, WRITTEN BY AN OP. The log is in the save and a page is open on one machine only.
+EX.log_seen = {}       -- per player: { closed = , [good] = the house refusing it }
+function EX.log_news()
+    local was, seen, news = EX.log_seen[EX.who()] or {}, {}, {}
     local closed = EX.market_closed()
-    local was = EX.log_seen.closed
-    if closed and not was then
-        EX.log_add("Market", "CLOSED. Too much of the guild is at war with you, "
-            .. EX.faction_display(closed) .. " chief among them. Selling stays open.")
-    elseif was and not closed then
-        EX.log_add("Market", "Reopened. Enough of the guild is at peace with you again.")
+    if closed and not was.closed then
+        news[#news + 1] = { "Market", "CLOSED. Too much of the guild is at war with you, "
+            .. EX.faction_display(closed) .. " chief among them. Selling stays open." }
+    elseif was.closed and not closed then
+        news[#news + 1] = { "Market", "Reopened. Enough of the guild is at peace with you again." }
     end
-    EX.log_seen.closed = closed and true or false
+    seen.closed = closed and true or false
 
     -- REFUSALS, per commodity, recorded when they APPEAR and when they LIFT. The share is in
     -- the line because it is the number that justifies the refusal and it appears nowhere else
     -- on the panel: the Trade view's Output column is map-wide production, a different thing.
     for _, res in ipairs(EX.COMMODITIES) do
-        local by = EX.refused_by(res)
-        local prev = EX.log_seen[res]
+        local by, prev = EX.refused_by(res), was[res]
         if by and by ~= prev then
-            EX.log_add(EX.log_subject(res),
+            news[#news + 1] = { EX.log_subject(res),
                 EX.faction_display(by) .. " refuses to sell. It holds " .. tostring(EX.book_of(by, res))
-                .. " of the guild's " .. tostring(EX.guild_book(res)) .. " lots and despises you.", res)
+                .. " of the guild's " .. tostring(EX.guild_book(res)) .. " lots and despises you.", res }
         elseif prev and not by then
-            EX.log_add(EX.log_subject(res),
-                EX.faction_display(prev) .. " will deal again.", res)
+            news[#news + 1] = { EX.log_subject(res), EX.faction_display(prev) .. " will deal again.", res }
         end
-        EX.log_seen[res] = by
+        seen[res] = by
     end
+    return news, seen
 end
 
--- THE DEALS PAGE. Five columns and no sparkline: a deal is a thing somebody is offering now,
--- not a price history. Column x offsets are the row's plus the 20px rows_holder inset, the
--- same rule every other table here follows.
+function EX.log_scan()
+    if #EX.log_news() > 0 then EX.mp_send("news", "") end
+end
+
+EX.MP_OPS.news = function()
+    local news, seen = EX.log_news()
+    for _, e in ipairs(news) do EX.log_add(e[1], e[2], e[3]) end
+    EX.log_seen[EX.who()] = seen
+    if EX.is_mp() then EX.redraw() end
+end
+
+-- THE DEALS AND THE CONTRACTS, a two-line card each, on one table. The column headings are on the cards.
 EX.PANEL_LAYOUT_DEALS = {
-    { "title_text",    20,  14 },
-    -- NO HEADER OVER THE BUTTON, which is the offerings view's arrangement and not an
-    -- oversight: hdr_hold is the last column and btn_buy sits to the right of it, labelled.
-    { "hdr_name",      54,  50, 170 },
-    { "hdr_trend",    234,  50, 250 },
-    { "hdr_price",    496,  50,  84 },
-    { "hdr_sell",     592,  50,  84 },
-    { "hdr_hold",     688,  50,  80 },
-    { "rows_holder",   20,  78 },
-    { "footer_text",   20, 636 },
-    { "footer_text2",  20, 662 },
-    { "close_button", 876,  14 },
-    { "btn_help",     838,  14 },
-    -- ALL THREE SUB-TAB SLOTS, though Deals has two sections: the bonds page draws on this
-    -- table. EX.draw_sections hides the third on Deals.
-    { "derpy_chd_ex_sub_1", 484,  16, 108 },
-    { "derpy_chd_ex_sub_2", 600,  16, 108 },
-    { "derpy_chd_ex_sub_3", 716,  16, 108 },
-    { "derpy_chd_ex_tab_trade", 20, 698, 108 },
-    { "derpy_chd_ex_tab_stats", 136, 698, 108 },
-    { "derpy_chd_ex_tab_offer", 252, 698, 108 },
-    { "derpy_chd_ex_tab_houses", 368, 698, 108 },
-    { "derpy_chd_ex_tab_deals", 484, 698, 108 },
-    { "derpy_chd_ex_tab_log",   600, 698, 108 },
-    { "derpy_chd_ex_prev", 774, 696 },
-    { "nav_page",     816, 701,  44 },
-    { "derpy_chd_ex_mode", 876, 696 },
+    { "title_text",    244,  14, 618 },
+    { "sub_title",     244,  51, 618 },
+    { "derpy_chd_ex_sub_1", 872, 24, 100 },
+    { "derpy_chd_ex_sub_2", 976, 24, 100 },
+    { "sub_on",        872,  24, 100 },
+    { "rows_holder",   242,  94 },
+    { "empty_text",    256, 102, 850 },
 }
--- THE ACCEPT BUTTON SITS WHERE THE OFFERINGS VIEW PUTS ITS OWN, at 762 in an 880 row, and
--- every column left of it is narrowed to make the 100px. The row cannot widen (the panel
--- clears it by exactly 20px a side and gen_exchange_ui.py asserts that), and the Total column
--- is the one number the player most needs before clicking. btn_buy is reused, as the ledger's
--- Cancel and the offerings view's Sacrifice: a row has two buttons in its .twui.xml.
+-- THE BONDS PAGE is a Houses page, so it carries Houses' three sections over the deals' cards.
+EX.PANEL_LAYOUT_BONDS = {
+    { "title_text",    244,  14, 514 },
+    { "sub_title",     244,  51, 514 },
+    { "derpy_chd_ex_sub_1", 768, 24, 100 },
+    { "derpy_chd_ex_sub_2", 872, 24, 100 },
+    { "derpy_chd_ex_sub_3", 976, 24, 100 },
+    { "sub_on",        768,  24, 100 },
+    { "rows_holder",   242,  94 },
+    { "empty_text",    256, 102, 850 },
+}
+-- btn_buy is reused, as the ledger's Cancel and the offerings view's Sacrifice.
 EX.ROW_LAYOUT_DEALS = {
-    { "divider",      6, 26 },
-    { "icon",         6,  2 },
-    { "row_name",    34,  5, 170 },
-    { "row_trend",  214,  5, 250 },
-    { "row_price",  476,  5,  84 },
-    { "row_sell",   572,  5,  84 },
-    { "row_hold",   668,  5,  80 },
-    { "btn_buy",    762,  1 },
+    { "band",         0,  0, 870 },
+    { "divider",      0, 55, 870 },
+    { "icon",        12, 10 },
+    { "row_name",    64,  6, 316 },
+    { "row_trend",   64, 30, 316 },
+    { "lab_price",  390,  7,  90 },
+    { "row_price",  390, 27,  90 },
+    { "lab_sell",   490,  7, 114 },
+    { "row_sell",   490, 27, 114 },
+    { "lab_hold",   614,  7, 110 },
+    { "row_hold",   614, 27, 110 },
+    { "btn_buy",    744, 11, 118 },
 }
 
 EX.PANEL_LAYOUT_LOG = {
-    { "title_text",    20,  14 },
-    { "hdr_name",      54,  50, 200 },
-    { "hdr_trend",    260,  50, 620 },
-    { "rows_holder",   20,  78 },
-    { "footer_text",   20, 636 },
-    { "footer_text2",  20, 662 },
-    { "close_button", 876,  14 },
-    { "btn_help",     838,  14 },
-    { "derpy_chd_ex_tab_trade", 20, 698, 108 },
-    { "derpy_chd_ex_tab_stats", 136, 698, 108 },
-    { "derpy_chd_ex_tab_offer", 252, 698, 108 },
-    { "derpy_chd_ex_tab_houses", 368, 698, 108 },
-    { "derpy_chd_ex_tab_deals", 484, 698, 108 },
-    { "derpy_chd_ex_tab_log",   600, 698, 108 },
-    { "derpy_chd_ex_prev", 774, 696 },
-    { "nav_page",     816, 701,  44 },
-    { "derpy_chd_ex_mode", 876, 696 },
+    { "rows_holder",   242,  94 },
+    { "empty_text",    256, 102, 850 },
 }
 EX.ROW_LAYOUT_LOG = {
-    { "divider",      6, 26 },
-    -- Same 6,2 as the trade view, so row_name stays at 34 and hdr_name at 54 keeps lining up.
-    { "icon",         6,  2 },
-    { "row_name",    34,  5, 200 },
-    { "row_trend",  240,  5, 620 },
+    { "band",         0,  0, 870 },
+    { "divider",      0, 29, 870 },
+    { "icon",         8,  3 },
+    { "row_name",    44,  5, 180 },
+    { "row_trend",  230,  5, 630 },
 }
 
--- WHICH PAGES THE TRADE VIEW HAS, IN ORDER. A LIST AND NOT AN INDEX: with two optional pages
--- there are four switch combinations, and fixed indices either strand the orders page behind
--- a counter that cannot reach it or make one index mean two pages depending on a switch
--- nothing at the call site can see.
+-- WHICH PAGES THE TRADE VIEW HAS, IN ORDER. A LIST AND NOT AN INDEX: the chart and the orders are optional, and fixed
+-- indices would strand one behind a switch nothing at the call site can see.
+--
+-- THE CHART PAGE STAYS WHILE ORDERS ARE ON, whatever deep_history says: the order ticket is on it and nowhere else. With
+-- the history off, EX.draw_chart says so where the plot would be.
 --
 -- THE BUFFER KEEPS RECORDING regardless of this list. EX.remember is not gated: turning the
 -- chart back on after ten turns must not show a flat line for those ten, which is a false
--- reading of the market rather than a missing one. The switch takes the chart off the panel,
--- not the history out of the save.
+-- reading of the market rather than a missing one.
 --
 -- The list is built fresh rather than memoised: both switches are live-read and unsnapshotted
 -- by design, so they can move inside a campaign at any moment.
 function EX.trade_pages()
     local t = { "list" }
-    if EX.feature("deep_history") then t[#t + 1] = "chart" end
+    if EX.feature("deep_history") or EX.feature("orders") then t[#t + 1] = "chart" end
     if EX.feature("orders") then t[#t + 1] = "orders" end
     return t
 end
 
 -- THE SCROLLING LISTS (docs/superpowers/specs/2026-10-01-zharr-exchange-scroll-
--- lists-design.md). Long views scroll rather than page: Resource Overhaul's 37 goods take the
+-- lists-design.md). A view longer than its page scrolls: Resource Overhaul's 37 goods take the
 -- goods list from 19 rows to 56.
 --
--- DRAWN WHOLE. A built list draws EVERY item once, at its own index under rows_holder, and a
+-- DRAWN WHOLE. A built list draws EVERY item once, at its own place under rows_holder, and a
 -- scroll only moves rows_holder (EX.follow_list): a parent's MoveTo carries its children, so
 -- one MoveTo moves every row. Redrawing the panel per scroll position (25-200ms) froze the
 -- game during a drag. There is no scroll position to keep: every way into a view rebuilds
 -- the list, at the top.
-
--- WHICH VIEWS SCROLL: the goods list in Trade, Stats and Offerings, the house list, the log.
-function EX.scrolls()
-    if EX.mode == EX.MODE_TRADE then return EX.trade_kind() == "list" end
-    if EX.mode == EX.MODE_HOUSES then return EX.house_extra() == nil end
-    return EX.mode == EX.MODE_STATS or EX.mode == EX.MODE_OFFER or EX.mode == EX.MODE_LOG
-end
-
--- HOW MANY ITEMS the scrolling list on screen holds. The log's is capped to its row pool: an
--- older save can carry more than EX.LOG_MAX entries, and an empty row with nothing drawn over
--- it is a blank stretch at the bottom of the list.
-function EX.scroll_n()
-    if EX.mode == EX.MODE_LOG then return math.min(#EX.LOG, EX.LOG_MAX) end
-    if EX.mode == EX.MODE_HOUSES then return #EX.listed_houses() end
-    return #EX.COMMODITIES + #EX.LAYER2
-end
-
--- WHAT A SCROLLING VIEW DRAWS: all of it while its list is built, else the top `rows` - a view
--- whose list broke, which nothing can scroll and nothing clips. SORTED FIRST, SLICED SECOND:
--- the other way round orders the window and leaves the rest untouched, which looks like sorting.
-function EX.scroll_slice(all, rows)
-    if EX.list_key then return all end
-    local out = {}
-    for j = 1, math.min(rows, #all) do out[j] = all[j] end
-    return out
-end
+function EX.scroll_n() return #EX.all_rows() end
 
 -- THE LIST ITSELF: CA's listview, made at runtime, holding one EMPTY row per item - a row
--- inside a list must have no children, and ours have eleven (docs/CUSTOM_UI.md, Scrolling
+-- inside a list must have no children, and ours have many (docs/CUSTOM_UI.md, Scrolling
 -- lists). rows_holder is ADOPTED into list_clip, over the empty rows, so the wheel over a row
 -- reaches the list through its parents. Nothing documented scrolls a list from script, so a
 -- list that must start at the top is destroyed and made again.
@@ -8835,10 +8571,14 @@ EX.SLIDER_PARTS = {
 EX.list_key = nil           -- what the built list is (EX.scroll_key), nil while none is
 EX.list_broken = nil
 
--- WHAT THE LIST ON SCREEN IS. A change in any part rebuilds it, at the top.
+-- WHAT IS LAID OUT. A change in any part rebuilds the list, at the top, and EX.refresh_panel lays the page out again.
 function EX.scroll_key()
-    return table.concat({ EX.view(), EX.scroll_n(), tostring(EX.sort_col),
-                          tostring(EX.sort_dir) }, "|")
+    local heads, offer = {}, EX.mode == EX.MODE_OFFER
+    for i in pairs(EX.list_heads()) do heads[#heads + 1] = i end
+    table.sort(heads)
+    return table.concat({ EX.view(), EX.scroll_n(), table.concat(heads, ","), tostring(EX.sort_col),
+                          tostring(EX.sort_dir), (offer and EX.tithe()) and "tithe" or "",
+                          EX.on_index() and EX.fund_sel or "" }, "|")
 end
 
 -- THE HOLDER GOES HOME BEFORE ANY DESTROY. Destroy takes a component's children with it, and
@@ -8872,11 +8612,9 @@ end
 
 function EX.ensure_list(panel)
     if EX.list_broken or not is_uicomponent(panel) then return end
-    if not EX.scrolls() then EX.drop_list(panel) return end
-    -- THE LOG IS SCANNED BEFORE IT IS SIZED. EX.refresh_panel scans after EX.layout, and the
-    -- first scan of a session can add entries; a list sized before it would rebuild at the top
-    -- on the player's first scroll. EX.log_scan records changes only, so twice is harmless.
-    if EX.mode == EX.MODE_LOG then pcall(EX.log_scan) end
+    local slots, total = EX.slots(EX.all_rows())
+    local h = EX.list_room()
+    if total <= h then EX.drop_list(panel) return end
     local key = EX.scroll_key()
     if key == EX.list_key and is_uicomponent(find_uicomponent(panel, EX.LIST)) then
         -- KEPT, AND STILL SCROLLED: EX.layout's place() has just put the holder at the top.
@@ -8895,10 +8633,8 @@ function EX.ensure_list(panel)
         c:SetCanResizeHeight(true)
         c:Resize(w, h, false)
     end
-    local n, rows = EX.scroll_n(), EX.MAX_ROWS
     local x, y = holder:Position()
-    -- The slider below stays its own size at Large: it is CA's art, never scaled.
-    local w, h = EX.z(EX.sc(880)), rows * EX.pitch()
+    local w = EX.z(EX.sc(EX.ROW_W))
     list:MoveTo(x, y)
     sized(list, w, h)
     local clip = find_uicomponent(list, "list_clip")
@@ -8908,11 +8644,9 @@ function EX.ensure_list(panel)
     clip:MoveTo(x, y)
     sized(clip, w, h)
     if is_uicomponent(slider) then
-        -- IN THE RIGHT-HAND GUTTER, not over the rows: the Sell buttons end 18px short of the
-        -- row's edge and the hairline 6px short, and the panel's border line starts 16px past
-        -- it. The handle is centred on the middle of that strip, at any screen size.
-        local sx = x + w + EX.z(EX.sc(5)) - math.floor(EX.SLIDER_W / 2)
-        local ty, th = y + EX.SLIDER_CAP, h - 2 * EX.SLIDER_CAP
+        -- BESIDE THE ROWS, never over them, and its own size at Large: it is CA's art, never scaled.
+        local sx = x + w + EX.z(2)
+        local ty, th = y + EX.SLIDER_CAP, h - EX.SLIDER_CAP * 2
         slider:MoveTo(sx, ty)
         sized(slider, EX.SLIDER_W, th)
         -- A parent's MoveTo carries its children, so the parts are placed after it.
@@ -8927,13 +8661,13 @@ function EX.ensure_list(panel)
         if is_uicomponent(handle) then
             pcall(function() handle:SetProperty("max_height", th - EX.HANDLE_H) end)
         end
-        slider:SetVisible(n > rows)
+        slider:SetVisible(true)
     end
-    for i = 1, n do
+    for i, s in ipairs(slots) do
         local name = EX.SP .. "_" .. i
         pcall(function() box:CreateComponent(name, EX.SP_FILE) end)
         local sp = find_uicomponent(box, name)
-        if is_uicomponent(sp) then sized(sp, w, EX.pitch()) end
+        if is_uicomponent(sp) then sized(sp, w, s.h) end
     end
     pcall(function() box:Layout() end)   -- without it the rows sit stacked at the box's origin
     -- THE ROWS NEVER ARRIVED: the empty list would sit over them and take their clicks, so it
@@ -9027,21 +8761,8 @@ function EX.view()
     return EX.mode
 end
 
--- WHERE A NAME CLICK SHOULD LAND: the chart if the player has one, else the page the order
--- ticket is on, else nowhere. EX.chart_page_index alone returns nil with deep_history off,
--- which would leave the ticket unreachable from a name click.
-function EX.selection_page_index()
-    local chart, orders
-    for i, kind in ipairs(EX.trade_pages()) do
-        if kind == "chart" then chart = i
-        elseif kind == "orders" then orders = i end
-    end
-    return chart or orders
-end
-
--- WHERE THE CHART SITS IN THE TRADE PAGE LIST, OR NIL. Its own function so the nav harness
--- can call it: with the chart absent (deep_history off) a click on a commodity's name must
--- leave EX.trade_page alone rather than land on whatever page 2 happens to be.
+-- WHERE THE CHART SITS IN THE TRADE PAGE LIST, OR NIL. A name click lands here: with the chart absent it must leave
+-- EX.trade_page alone rather than land on whatever page 2 happens to be.
 function EX.chart_page_index()
     for i, kind in ipairs(EX.trade_pages()) do
         if kind == "chart" then return i end
@@ -9053,11 +8774,9 @@ end
 -- so a component added to one of them is covered here without being named a second time -
 -- the fault this exists to stop is exactly a component nobody remembered to hide.
 --
--- BUILT ON FIRST CALL, NOT AT FILE SCOPE. PANEL_LAYOUT_OFFER and PANEL_LAYOUT_HOUSES are
--- declared roughly 1,200 lines BELOW this point, so a file-scope union would read two nils
--- and take the whole file down at load - and the tell for that is a 'Loading mod file' line
--- with no 'loaded successfully', which is the quietest failure this codebase has. The
--- memo is safe because the tables are literals that never change after load.
+-- BUILT ON FIRST CALL, NOT AT FILE SCOPE: PANEL_LAYOUT_OFFER and PANEL_LAYOUT_HOUSES are
+-- declared below this point, and a file-scope union would read two nils and take the whole file
+-- down at load. The memo is safe because the tables are literals that never change after load.
 EX.PANEL_CELLS = nil
 function EX.panel_cells()
     if EX.PANEL_CELLS then return EX.PANEL_CELLS end
@@ -9065,10 +8784,10 @@ function EX.panel_cells()
     -- EVERY LAYOUT TABLE, including the ones whose cell names are a subset of another's: a
     -- missing one is invisible to every behavioural check, so a static check holds this list
     -- to every layout table the file declares.
-    for _, tbl in ipairs({ EX.PANEL_LAYOUT, EX.PANEL_LAYOUT_STATS, EX.PANEL_LAYOUT_OFFER,
-                           EX.PANEL_LAYOUT_HOUSES, EX.PANEL_LAYOUT_LOG,
-                           EX.PANEL_LAYOUT_HELP, EX.PANEL_LAYOUT_CHART,
-                           EX.PANEL_LAYOUT_ORDERS, EX.PANEL_LAYOUT_INTRO,
+    for _, tbl in ipairs({ EX.PANEL_LAYOUT_SHELL, EX.PANEL_LAYOUT, EX.PANEL_LAYOUT_STATS, EX.PANEL_LAYOUT_OFFER,
+                           EX.PANEL_LAYOUT_TITHE, EX.PANEL_LAYOUT_HOUSES, EX.PANEL_LAYOUT_INDEX,
+                           EX.PANEL_LAYOUT_BONDS, EX.PANEL_LAYOUT_LOG, EX.PANEL_LAYOUT_HELP,
+                           EX.PANEL_LAYOUT_CHART, EX.PANEL_LAYOUT_ORDERS, EX.PANEL_LAYOUT_INTRO,
                            EX.PANEL_LAYOUT_DEALS }) do
         for _, e in ipairs(tbl or {}) do t[e[1]] = true end
     end
@@ -9086,31 +8805,47 @@ function EX.in_layout(name)
     return false
 end
 
-function EX.panel_layout()
+-- THE PAGE'S OWN TABLE, and that table over the shared one: a cell both place is the page's.
+function EX.page_layout()
     if EX.on_orders() then return EX.PANEL_LAYOUT_ORDERS end
     if EX.on_chart() then return EX.PANEL_LAYOUT_CHART end
-    -- THE BONDS PAGE is a Houses page on the Deals tab's layout: five columns and one button.
-    if EX.on_bonds() then return EX.PANEL_LAYOUT_DEALS end
+    if EX.on_index() then return EX.PANEL_LAYOUT_INDEX end
+    if EX.on_bonds() then return EX.PANEL_LAYOUT_BONDS end
     if EX.mode == EX.MODE_DEALS  then return EX.PANEL_LAYOUT_DEALS  end
     if EX.mode == EX.MODE_LOG    then return EX.PANEL_LAYOUT_LOG    end
     if EX.mode == EX.MODE_STATS  then return EX.PANEL_LAYOUT_STATS  end
-    if EX.mode == EX.MODE_OFFER  then return EX.PANEL_LAYOUT_OFFER  end
+    if EX.mode == EX.MODE_OFFER  then return EX.tithe() and EX.PANEL_LAYOUT_TITHE or EX.PANEL_LAYOUT_OFFER end
     if EX.mode == EX.MODE_HOUSES then return EX.PANEL_LAYOUT_HOUSES end
     if EX.mode == EX.MODE_INTRO  then return EX.PANEL_LAYOUT_INTRO  end
     if EX.mode == EX.MODE_HELP   then return EX.PANEL_LAYOUT_HELP   end
     return EX.PANEL_LAYOUT
 end
 
-function EX.row_layout()
+EX.SHELLED = {}
+function EX.panel_layout()
+    local own = EX.page_layout()
+    if not EX.SHELLED[own] then
+        local t, named = {}, {}
+        for _, e in ipairs(own) do named[e[1]] = true end
+        for _, e in ipairs(EX.PANEL_LAYOUT_SHELL) do
+            if not named[e[1]] then t[#t + 1] = e end
+        end
+        for _, e in ipairs(own) do t[#t + 1] = e end
+        EX.SHELLED[own] = t
+    end
+    return EX.SHELLED[own]
+end
+
+-- A ROW'S TABLE. Only the funds page has two kinds of row, so only it reads the key.
+function EX.row_layout(key)
     if EX.on_orders() then return EX.ROW_LAYOUT_ORDERS end
-    if EX.on_chart() then return EX.ROW_LAYOUT_CHART end
+    if EX.on_index() then return EX.is_card(key or "idx") and EX.ROW_LAYOUT_FUND or EX.ROW_LAYOUT_MEMBER end
     if EX.on_bonds() then return EX.ROW_LAYOUT_DEALS end
     if EX.mode == EX.MODE_DEALS  then return EX.ROW_LAYOUT_DEALS  end
     if EX.mode == EX.MODE_LOG    then return EX.ROW_LAYOUT_LOG    end
     if EX.mode == EX.MODE_STATS  then return EX.ROW_LAYOUT_STATS  end
     if EX.mode == EX.MODE_OFFER  then return EX.ROW_LAYOUT_OFFER  end
     if EX.mode == EX.MODE_HOUSES then return EX.ROW_LAYOUT_HOUSES end
-    if EX.mode == EX.MODE_INTRO  then return EX.ROW_LAYOUT_INTRO  end
     if EX.mode == EX.MODE_HELP   then return EX.ROW_LAYOUT_HELP   end
     return EX.ROW_LAYOUT
 end
@@ -9118,7 +8853,7 @@ end
 -- COLUMN SORTING. Click a numeric header: low to high, high to low, then back to the order
 -- the list already had.
 --
--- VIEW STATE, NEVER SAVED, and cleared on every mode change - exactly like EX.help_page. A
+-- VIEW STATE, NEVER SAVED, and cleared on every mode change. A
 -- column id means a different number in each view (row_price is a gold price in Trade, a
 -- percentage share in Ownership and an offering cost in Offerings), so a sort carried across
 -- a tab would silently re-sort on a quantity the player never clicked.
@@ -9159,21 +8894,22 @@ local function sort_share(res)
     return held * 100 / sup
 end
 
--- Only columns holding a NUMBER. hdr_name is a word, hdr_spark is a chart, and the Ownership
--- view's hdr_trend is a faction name - a header with no entry here simply does not respond to
--- a click, which is the right answer for a column with nothing to order by.
+-- The columns with something to order by. The sparkline's is the move beside it (EX.trend_rank). A
+-- header with no entry here does not respond to a click: Ownership's hdr_trend is a faction name.
 EX.SORT_VALUE = {
     trade = {
         hdr_price  = function(r) return EX.buy_price(r) end,
         hdr_sell   = function(r) return EX.sell_price(r) end,
         hdr_supply = function(r) return (EX.supply or {})[r] or -1 end,
-        hdr_trend  = EX.trend_rank,
+        hdr_spark  = EX.trend_rank,
         hdr_hold   = function(r) return EX.held(r) end,
+        hdr_rent   = function(r) return EX.carry_cost(r) end,
     },
     stats = {
         hdr_supply = function(r) return (EX.supply or {})[r] or -1 end,
         hdr_price  = sort_share,
         hdr_hold   = function(r) return EX.premium(r) or -1e9 end,
+        hdr_spark  = EX.trend_rank,
     },
     offer = {
         hdr_supply = function(r) return EX.held(r) end,
@@ -9188,7 +8924,8 @@ EX.SORT_VALUE = {
         hdr_price  = function(r) return EX.buy_price(r) end,
         hdr_sell   = function(r) return EX.dividend(r) end,
         hdr_hold   = function(r) return EX.held(r) end,
-        hdr_trend  = EX.trend_rank,
+        hdr_rent   = function(r) return EX.dividend(r) * EX.held(r) end,
+        hdr_spark  = EX.trend_rank,
     },
 }
 
@@ -9265,20 +9002,15 @@ end
 
 -- WHICH COLUMN IS SORTED, SAID IN COLOUR RATHER THAN IN AN ARROW.
 --
--- An arrow appended to the label is refused: check_header_labels() measures every label
--- against its box out of HEADER_LABEL_PX, a table of LIVE TextDimensionsForText readings, and
--- refuses any string that has never been measured. Two more characters on fifteen labels is
--- fifteen unmeasured strings, and the failure mode is a silently clipped header.
---
--- Colour markup changes no width at all - [[col:...]] is a resolver directive, not glyphs -
--- so the box arithmetic that already passed still holds, and the same green/red pair the
--- trend column uses reads as up/down here for the same reason it does there.
+-- An arrow would widen the label, and the narrow headers have no room for one. Colour markup changes no width at
+-- all - [[col:...]] is a resolver directive, not glyphs - and the same green/red pair the trend column uses reads as
+-- up/down here for the same reason it does there.
 --
 -- ponytail: colour marks the column, the tooltip names the direction. An arrow is the nicer
 -- affordance and is a two-line change once someone measures the fifteen labels with the arrow
 -- on them against a live panel.
 function EX.sort_mark(hid, label)
-    if EX.sort_col ~= hid then return label end
+    if EX.sort_col ~= hid then return EX.dim(label) end
     -- BOTH TAGS SPELLED OUT, not built by concatenating the colour name in. check_trend_colours
     -- counts literal "[[col:" against literal "[[/col]]" and a composed open tag reads as an
     -- unclosed one; and a colour name that is not one of CA's 42 silently drops the colour
@@ -9307,63 +9039,31 @@ EX.HEADERS = {
     -- against it is EX.pressure.
     -- "Buy" and "Sell", not "Price" and "Sell": with both numbers on screen, one column called
     -- "Price" would leave the player to work out which side of the spread it is.
-    trade = { hdr_name = "Commodity", hdr_price = "Buy", hdr_sell = "Sell",
-              hdr_supply = "Output",
-              hdr_trend = "Trend", hdr_spark = "Last " .. EX.SPARK_BARS .. " turns",
-              -- "Held / rent", not "Held": the cell prints "300  -150g" and the second
-              -- number needs a name. The footer calls the same charge "Rent": one number, one name.
-              hdr_hold = "Held / rent" },
-    stats = { hdr_name = "Commodity", hdr_supply = "Output", hdr_trend = "Largest producer",
+    trade = { hdr_name = "Good", hdr_supply = "Output", hdr_spark = "Last " .. EX.SPARK_BARS .. " turns",
+              hdr_price = "Buy", hdr_sell = "Sell", hdr_hold = "Held", hdr_rent = "Rent" },
+    stats = { hdr_name = "Good", hdr_supply = "Output", hdr_trend = "Largest producer",
               hdr_price = "Share", hdr_hold = "Cartel premium",
               hdr_spark = "Last " .. EX.SPARK_BARS .. " turns" },
-    -- hdr_spark is absent: the offerings view has no sparkline, and EX.layout hides any cell
-    -- this mode does not place. Every id here still has to exist in EX.HEADERS.trade, which is
-    -- what the hide loop iterates.
-    offer = { hdr_name = "Commodity", hdr_supply = "Held", hdr_price = "Cost",
+    offer = { hdr_name = "Good", hdr_supply = "Held", hdr_price = "Cost",
               hdr_trend = "Hashut grants", hdr_hold = "Status" },  -- patron-literal: rewritten by EX.bind_race
-    -- THE FOURTH VIEW, RELABELLED THROUGH THIS TABLE like every other view. hdr_sell reads
-    -- "Div" and hdr_supply reads "Seat" here, because those cells carry the dividend and the
-    -- seat state in this mode, as Stats calls hdr_price "Share" and Offer calls hdr_supply "Held".
-    -- Separate hdr_div and hdr_seat components would map two headers onto row_sell in
-    -- EX.TIP_CELL, and EX.apply_tips walks pairs(): the sell column would get one tooltip at
-    -- random.
-    houses = { hdr_name = "House", hdr_price = "Price", hdr_sell = "Div", hdr_supply = "Seat",
-               hdr_trend = "Trend", hdr_spark = "Last " .. EX.SPARK_BARS .. " turns",
-               hdr_hold = "Held" },
-    -- THE INDEX PAGE, on the Houses layout: "Share" where the list has "Seat".
-    index = { hdr_name = "Name", hdr_price = "Price", hdr_sell = "Div", hdr_supply = "Share",
-              hdr_trend = "Trend", hdr_spark = "Last " .. EX.SPARK_BARS .. " turns",
-              hdr_hold = "Held" },
-    -- Two columns only. Every other cell is hidden by EX.layout because ROW_LAYOUT_HELP does
-    -- not name it, and both ids used here exist in .trade, which is what the hide loop walks.
+    houses = { hdr_name = "House", hdr_supply = "Capital", hdr_spark = "Last " .. EX.SPARK_BARS .. " turns",
+               hdr_price = "Price", hdr_sell = "Dividend", hdr_hold = "Shares", hdr_rent = "Pays you" },
+    -- THE FUNDS PAGE. Price, dividend and held are written on each fund's card; the share and the bars head the
+    -- members under them (EX.list_heads).
+    index = { hdr_name = "Funds", hdr_price = "Price", hdr_sell = "Dividend", hdr_hold = "Held",
+              hdr_supply = "Share of the fund", hdr_spark = "Last " .. EX.SPARK_BARS .. " turns" },
     help = { hdr_name = "Term", hdr_trend = "What it means" },
-    -- THE DEALS PAGE. Five columns, no sparkline. hdr_trend carries the offer as a SENTENCE
-    -- ("Buys 3 lots of Iron") rather than three narrow columns for side, size and commodity -
-    -- the same trick the ledger uses for a standing order, and it reads at a glance.
-    deals = { hdr_name = "Faction", hdr_trend = "Offer", hdr_price = "Per lot",
-              hdr_sell = "vs market", hdr_hold = "Total" },
-    -- THE CONTRACTS PAGE, on the Deals layout: "Due" where the deals page has "Total", because
-    -- "in 10 turns" does not fit in the Offer sentence and the row has no sixth column.
-    contracts = { hdr_name = "Faction", hdr_trend = "Contract", hdr_price = "Per lot",
-                  hdr_sell = "vs market", hdr_hold = "Due" },
-    -- THE BONDS PAGE, a Houses page on the Deals layout. No sorter: the rows are in the order
-    -- EX.bond_at gives them, offers first.
-    bonds = { hdr_name = "House", hdr_trend = "Bond", hdr_price = "Per turn",
-              hdr_sell = "Rate", hdr_hold = "Due" },
-    -- THE LOG, same two-column shape as the guide. This entry is not decoration: refresh_panel
-    -- walks pairs(EX.HEADERS[EX.mode]) BEFORE it branches on the mode, so a view in EX.MODES
-    -- with no entry here indexes nil and takes the whole refresh down the first time the
-    -- player opens it. Caught by gen_exchange_ui.py --selftest, never in play.
-    log = { hdr_name = "Turn", hdr_trend = "What happened" },
-    -- THE LEDGER, reached through EX.view() rather than EX.mode - it is a PAGE of the Trade
-    -- view, so every table keyed by the mode handed it Trade's labels: "Trend" over an order
-    -- sentence and "Buy" over a price on rows that are half sells.
-    orders = { hdr_name = "Commodity", hdr_trend = "Standing order", hdr_price = "Now" },
-    -- EMPTY, NOT ABSENT, and the comment above the log entry says why: refresh_panel
-    -- walks pairs(EX.HEADERS[EX.mode]) before it branches on the mode. The introduction
-    -- draws prose across one column and heads nothing.
+    -- THE CARDS. Their labels are drawn on every card (EX.LAB_CELL), so there is no header row and nothing to click.
+    deals = { hdr_price = "Per lot", hdr_sell = "Against market", hdr_hold = "Total" },
+    contracts = { hdr_price = "Per lot", hdr_sell = "Against market", hdr_hold = "Due" },
+    bonds = { hdr_price = "Each turn", hdr_sell = "Rate", hdr_hold = "Due" },
+    orders = { hdr_price = "Price now" },
+    -- EMPTY, NOT ABSENT: refresh_panel walks pairs(EX.HEADERS[EX.view()]) for every view.
+    log = {},
     intro = {},
 }
+-- A card's label and the header whose words it takes.
+EX.LAB_CELL = { hdr_price = "lab_price", hdr_sell = "lab_sell", hdr_hold = "lab_hold" }
 
 -- TOOLTIPS. One string per COLUMN, put on the header AND on every row cell under it: "what
 -- am I looking at" has the same answer either way, and the player hovers whichever is nearer.
@@ -9390,8 +9090,10 @@ EX.TIP_MAX = 60
 EX.TIP_CELL = {
     hdr_name   = "row_name",   hdr_price = "row_price", hdr_sell = "row_sell",
     hdr_supply = "row_supply", hdr_trend = "row_trend", hdr_spark = "spark",
-    hdr_hold   = "row_hold",
+    hdr_hold   = "row_hold",   hdr_rent  = "row_rent",
 }
+EX.CELL_TIP = {}
+for hid, cell in pairs(EX.TIP_CELL) do EX.CELL_TIP[cell] = hid end
 
 -- WHERE A CELL'S TOOLTIP MUST DIFFER FROM ITS COLUMN'S. Only one does: the name cell is
 -- clickable and the header is not, and "Click to chart it" on a column header would be a
@@ -9402,66 +9104,56 @@ EX.TIP_CELL = {
 -- The cell is interactive anyway, because set_tip ties SetInteractive to having text and
 -- every row cell carries its column's tooltip, so this buys discoverability, not the click.
 EX.TIP_CELL_TEXT = {
-    trade = { hdr_name = "Click to chart this commodity's price." },
+    trade = { hdr_name = "Click to chart this good's price." },
 }
 -- Keyed by header id and by mode, exactly like EX.HEADERS - the two are checked against each
 -- other, so a column that gains a label without a tooltip is a build error. The guide view is
 -- deliberately absent: it is already prose, and a tooltip explaining an explanation is noise.
 EX.TIPS = {
-    -- THE LEDGER. Its three columns mean something different from the Trade view's, which is
-    -- why it needs its own entry and not Trade's - and "Now" in particular is the price on
-    -- THIS order's side, so the tooltip has to say which side that is.
+    -- THE LEDGER. "Price now" is the price on THIS order's side, so the tooltip has to say which side that is.
     orders = {
-        hdr_name  = "The good or share this order stands on.",
-        hdr_trend = "What the order does, and the price it fills at.",
         hdr_price = "What one lot is worth now, on this order's own side.",
     },
     bonds = {
-        hdr_name   = "The house on the other side. It pays or is paid.",
-        hdr_trend  = "Offers in their words; your bonds and loans in yours.",
         hdr_price  = "Gold each turn: + paid to you, - paid by you.",
         hdr_sell   = "That payment as a share of the amount.",
         hdr_hold   = "When the whole amount is paid back.",
     },
     contracts = {
-        hdr_name   = "Who the contract is with. It settles with them.",
-        hdr_trend  = "Offers in their words; your contracts in yours.",
         hdr_price  = "Gold per lot, fixed now, paid on delivery.",
-        hdr_sell   = "How far off today's market that price is.",
+        hdr_sell   = "How far off today's market. Green is good for you.",
         hdr_hold   = "When the goods and the gold change hands.",
     },
     deals = {
-        hdr_name   = "Who is offering. The deal settles with them.",
-        hdr_trend  = "What they offer, and how many lots of it.",
         hdr_price  = "Gold per lot. This is the price you pay or get.",
-        hdr_sell   = "How far off today's market that price is.",
+        hdr_sell   = "How far off today's market. Green is good for you.",
         hdr_hold   = "Every lot of the deal, at that price.",
     },
     trade = {
-        hdr_name   = "The commodity. Its icon matches the map resource.",
+        hdr_name   = "The good. Its picture matches the map resource.",
         hdr_price  = "Gold to buy one lot at today's price.",
         hdr_sell   = "What one lot pays back, always under Buy.",
         hdr_supply = "Units the whole map produces per turn.",
-        hdr_trend  = "^ up, v down, - steady. Hi/Lo: at top or bottom limit.",
-        hdr_spark  = "This good's price, one bar per turn. Taller costs more.",
-        hdr_hold   = "Units you hold, and the rent they cost per turn.",
+        hdr_spark  = "One bar per turn, taller costs more. Then the last move.",
+        hdr_hold   = "Units you hold, over what the next bonus needs.",
+        hdr_rent   = "Gold your holding of this good costs you each turn.",
     },
     stats = {
-        hdr_name   = "The commodity. Its icon matches the map resource.",
+        hdr_name   = "The good. Its picture matches the map resource.",
         hdr_supply = "Units the whole map produces per turn.",
         hdr_trend  = "The faction producing most of the world's supply.",
         hdr_price  = "How much of world output that faction holds.",
-        hdr_hold   = "Gold on the price because output is concentrated.",
+        hdr_hold   = "What that grip adds to the price.",
         hdr_spark  = "This good's price, one bar per turn. Taller costs more.",
     },
     offer = {
-        hdr_name   = "The commodity. Its icon matches the map resource.",
+        hdr_name   = "The good. Its picture matches the map resource.",
         hdr_supply = "Units you hold. An offering is paid out of these.",
         hdr_price  = "Units burned to make an offering. They are gone.",
         hdr_trend  = "What Hashut grants while the offering lasts.",  -- patron-literal: rewritten by EX.bind_race
         hdr_hold   = "Ready, turns of favour left, units needed, or tithe due.",
     },
-    -- THE TWO COLUMNS SIT SIDE BY SIDE IN DIFFERENT UNITS, so both name their unit. Price is
+    -- THE TWO COLUMNS ARE IN DIFFERENT UNITS, so both name their unit. Price is
     -- per LOT (EX.trade charges EX.price(res) and hands over EX.HOUSE_LOT_SIZE shares) while
     -- the dividend is per SHARE, because that is what EX.dividend_total multiplies. (EX.trade
     -- actually charges EX.buy_price(res); it equals EX.price(res) here ONLY because
@@ -9473,20 +9165,19 @@ EX.TIPS = {
         hdr_name  = "A trading house. Its capital backs its share price.",
         hdr_price = "Gold for one lot: 5 shares at today's price.",
         hdr_sell  = "Gold per share each turn. Price above is for 5 shares.",
-        hdr_supply = "Held: safe. LOST: taken. Horde: no capital to lose.",
-        hdr_trend = "^ up, v down, - steady. Hi/Lo: at top or bottom limit.",
-        hdr_spark = "This house's price, one bar per turn. Taller costs more.",
-        hdr_hold  = "Shares you hold, and the dividend they pay this turn.",
+        hdr_supply = "Held: safe. Lost: taken. Horde: no capital to lose.",
+        hdr_spark = "One bar per turn, taller costs more. Then the last move.",
+        hdr_hold  = "Shares of this house you hold.",
+        hdr_rent  = "The dividend your shares pay you this turn.",
     },
     -- TWO KINDS OF ROW UNDER ONE HEADER, so each tip names both.
     index = {
-        hdr_name   = "The index, then each house in it, largest first.",
+        hdr_name   = "Click a fund to list what is in it.",
         hdr_price  = "Gold for one lot: 5 units, or 5 shares of a house.",
-        hdr_sell   = "Index: gold per lot each turn. House: per share.",
-        hdr_supply = "How much of the index each house makes up.",
-        hdr_trend  = "^ up, v down, - steady, since the turn before.",
-        hdr_spark  = "This house's price, one bar per turn. Taller costs more.",
-        hdr_hold   = "Index units you hold; your own shares for a house.",
+        hdr_sell   = "Fund: gold per lot each turn. House: per share.",
+        hdr_supply = "How much of the fund each of these makes up.",
+        hdr_spark  = "Its price, one bar per turn. Taller costs more.",
+        hdr_hold   = "Units of the fund you hold.",
     },
 }
 
@@ -9548,7 +9239,7 @@ function EX.hold_tip(res)
     if boon then body = body .. " Level 2 grants " .. boon .. "." end
     local rent = EX.carry_cost(res)
     if rent > 0 and EX.setting("warehouse_rent") then
-        body = body .. " Rent " .. rent .. "g a turn."
+        body = body .. " Rent " .. EX.comma(rent) .. " gold a turn."
     end
     return t .. "||" .. body
 end
@@ -9582,6 +9273,14 @@ local function set_tip(c, text)
     -- THE EMPTY STRING IS A CLEAR, so it has to hand the hover back as well. A cell left
     -- interactive with no text still swallows the mouse from whatever is drawn under it.
     c:SetInteractive(text ~= "")
+end
+
+-- A ROW CELL'S TOOLTIP, remembered like its text (EX.drawn).
+local function row_tip(row, cell, text)
+    local key = row:Id() .. "/" .. cell .. "/tip"
+    if EX.drawn[key] == text then return end
+    EX.drawn[key] = text
+    set_tip(find_uicomponent(row, cell), text)
 end
 
 -- GREYED, AND SEEN TO BE. SetDisabled only stops the click (CA: "Disabled uicomponents do not
@@ -9625,40 +9324,45 @@ function EX.apply_tips(panel, holder)
     -- and it only takes one view showing it again for that to surface; the rows are shared
     -- across views exactly as the cells are. What the view does NOT draw gets the empty
     -- string, which set_tip also takes the hover back on.
-    local drawn = {}
-    for _, res in ipairs(EX.mode_instruments()) do drawn[res] = true end
-    for _, res in ipairs(EX.instruments()) do
-        local row = EX.row(holder, res)
-        if is_uicomponent(row) then
-            local over = EX.TIP_CELL_TEXT[EX.view()] or {}
-            for hid, cell in pairs(EX.TIP_CELL) do
-                set_tip(find_uicomponent(row, cell),
-                        drawn[res] and (over[hid] or tips[hid]) or "")
-            end
+    local over, drawn = EX.TIP_CELL_TEXT[EX.view()] or {}, {}
+    local function row_tips(key, on)
+        local row = EX.row(holder, key)
+        if not is_uicomponent(row) then return end
+        -- ONCE A VIEW: from there the row's own draw keeps the tips it changes.
+        local id, v = row:Id() .. "/tips", on and EX.view() or ""
+        if EX.drawn[id] == v then return end
+        EX.drawn[id] = v
+        for hid, cell in pairs(EX.TIP_CELL) do
+            row_tip(row, cell, on and (over[hid] or tips[hid]) or "")
         end
+    end
+    for _, key in ipairs(EX.mode_instruments()) do
+        drawn[key] = true
+        row_tips(key, true)
+    end
+    for _, res in ipairs(EX.instruments()) do
+        if not drawn[res] then row_tips(res, false) end
     end
 end
 
-
--- Place one layout table's entries relative to (ox, oy). Entry 4, where present, is a width:
--- text clips to its component, so a cell reused across modes has to be resized as well as
--- moved.
--- Every cell a row owns. place() shows the ones this mode lists; EX.layout hides the rest.
-EX.ROW_CELLS = { "divider", "icon", "row_name", "row_price", "row_sell", "row_supply",
-                 "row_trend", "spark", "row_hold", "btn_buy", "btn_sell" }
+-- Every cell a row owns, in either file. place() shows the ones this mode lists; EX.layout hides the rest.
+EX.ROW_CELLS = { "band", "divider", "icon", "crest", "row_name", "row_price", "row_sell", "row_supply",
+                 "row_trend", "row_arrow", "spark", "row_hold", "row_rent", "pips", "bar_bg", "bar_a", "bar_g", "bar_r",
+                 "lab_price", "lab_sell", "lab_hold", "btn_buy", "btn_sell" }
 
 -- Every entry goes through EX.grow first: the table is the 1600x900 end, and this places it
--- at the current box.
-local function place(parent, tbl, ox, oy)
-    local chart = (tbl == EX.PANEL_LAYOUT_CHART)
+-- at the current box. Resized WITHOUT its children: the chart's bars are sized one by one.
+local function place(parent, tbl, ox, oy, row)
     for _, e in ipairs(tbl) do
         local c = find_uicomponent(parent, e[1])
         if is_uicomponent(c) then
-            local x, y, w = EX.grow(e, chart)
+            local x, y, w = EX.grow(e, row)
+            local tall = not row and EX.GROW_TALL[e[1]]
             if w then
                 local _, ch = c:Dimensions()
                 c:SetCanResizeWidth(true)
-                c:Resize(EX.z(w), ch)
+                if tall then c:SetCanResizeHeight(true) end
+                c:Resize(EX.z(w), tall and EX.z(tall + EX.GROW_E) or ch, false)
             end
             c:MoveTo(ox + EX.z(x), oy + EX.z(y))
             c:SetVisible(true)
@@ -9689,6 +9393,8 @@ function EX.layout_held()
     EX.place_button(EX.PLACE_TRIES)
     local panel = EX.panel()
     if not is_uicomponent(panel) then return end
+    -- SCANNED BEFORE ITS LIST IS SIZED: the first scan of a session can add entries.
+    if EX.mode == EX.MODE_LOG then pcall(EX.log_scan) end
     -- THE PANEL'S SIZE IS COMPUTED, NEVER READ BACK: EX.fit sizes it for this screen and it is
     -- centred on that number. Never Bounds(), which is the union of the panel and every row
     -- MoveTo'd over it.
@@ -9696,19 +9402,19 @@ function EX.layout_held()
     -- The screen size comes from EX.screen(), not root:Bounds(), which during load reports
     -- bigger than the display and centres the panel low and to the right.
     -- LAID OUT FOR THE SCREEN DIVIDED BY THE ZOOM, then multiplied back up (EX.SIZES).
-    local box, pw, ph, rows = EX.fit(math.floor(sw * EX.ZOOM_D / EX.ZOOM_N),
-                                     math.floor(sh * EX.ZOOM_D / EX.ZOOM_N))
+    local box, pw, ph = EX.fit(math.floor(sw * EX.ZOOM_D / EX.ZOOM_N),
+                               math.floor(sh * EX.ZOOM_D / EX.ZOOM_N))
+    EX.MAX_ROWS = EX.rows_fit()
     pw, ph = EX.z(pw), EX.z(ph)
     panel:SetCanResizeWidth(true)
     panel:SetCanResizeHeight(true)
     -- false: WITHOUT ITS CHILDREN. CA's Resize resizes them too by default, which would
-    -- stretch every cell place() gives no width (close, help, Buy/Sell, the icons) by the
+    -- stretch every cell place() gives no width (the tabs, the close button, the icons) by the
     -- same factor, and nothing would put them back.
     panel:Resize(pw, ph, false)
     panel:MoveTo(math.floor((sw - pw) / 2), math.floor((sh - ph) / 2))
     -- ONCE PER CHANGE, not per pass: EX.layout runs on every tab click.
-    local fit = "box " .. box .. " on a " .. sw .. "x" .. sh .. " screen, panel " .. pw .. "x"
-        .. ph .. ", " .. rows .. " rows a page"
+    local fit = "box " .. box .. " on a " .. sw .. "x" .. sh .. " screen, panel " .. pw .. "x" .. ph
         .. (EX.SIZE ~= "normal" and (", " .. EX.SIZE .. " size") or "")
     if fit ~= EX.fit_said then
         EX.fit_said = fit
@@ -9716,19 +9422,18 @@ function EX.layout_held()
     end
     local px, py = panel:Position()
     place(panel, EX.panel_layout(), px, py)
-
-    -- WRITTEN HERE, not in refresh_panel: this label changes with the VIEW and with nothing
-    -- else, and EX.layout is the one function that runs on both a panel build and a view
-    -- change. nav_page carries no hover state, so a plain SetStateText reaches every state
-    -- it has (see EX.TWO_STATE_CELLS for the cells where that is not true).
-    local nav = find_uicomponent(panel, EX.NAV_PAGE)
-    if is_uicomponent(nav) then nav:SetStateText(EX.nav_label()) end
+    -- THE OPEN TAB'S STRIP goes under its tab. The introduction has none.
+    local lit, tab = find_uicomponent(panel, "tab_lit"), find_uicomponent(panel, EX.tab_name(EX.mode))
+    if is_uicomponent(lit) then
+        if is_uicomponent(tab) then lit:MoveTo(tab:Position()) end
+        lit:SetVisible(is_uicomponent(tab))
+    end
 
     -- ANY PANEL-LEVEL COMPONENT THIS VIEW DOES NOT NAME IS TAKEN OFF SCREEN. A component
     -- that is never placed keeps whatever coordinates it was last given (or, never placed at
     -- all, the dock offset in the .twui.xml) and draws there over the current view. It is the
     -- same rule EX.ROW_CELLS enforces one level down and the rows loop one level up.
-    -- Walk EX.panel_cells(), not EX.HEADERS.trade: `chart`, its forty bars and its four labels
+    -- Walk EX.panel_cells(), not EX.HEADERS.trade: `chart`, its forty bars and its labels
     -- are named ONLY by PANEL_LAYOUT_CHART, and a header-only walk leaves them across the list.
     local placed = {}
     for _, e in ipairs(EX.panel_layout()) do placed[e[1]] = true end
@@ -9742,21 +9447,20 @@ function EX.layout_held()
     -- THE SCROLLING LIST, built or dropped for this view before the rows are placed: the
     -- holder is where the panel layout just put it, then where the list is scrolled to.
     EX.ensure_list(panel)
+    EX.laid = EX.scroll_key()
 
     local holder = find_uicomponent(panel, "rows_holder")
     if not is_uicomponent(holder) then return end
     local hx, hy = holder:Position()
     -- THE HOLDER AND EVERY ROW SPAN THE WIDENED ROW. Nothing is drawn on either, but a parent
     -- narrower than the children placed across it is not a shape to leave the engine to
-    -- interpret. 880 and 40 are ROW_W and ROW_H in tools/gen_exchange_ui.py.
-    -- AS TALL AS WHAT IT HOLDS: a built list draws every item (EX.scroll_slice).
+    -- interpret. AS TALL AS WHAT IT HOLDS: a built list draws every item.
     local list = EX.mode_instruments()
+    local slots, total = EX.slots(list)
+    local rw = EX.z(EX.sc(EX.ROW_W))
     holder:SetCanResizeWidth(true)
     holder:SetCanResizeHeight(true)
-    holder:Resize(EX.z(EX.sc(880)), math.max(EX.MAX_ROWS, #list) * EX.pitch(), false)
-    local rl = EX.row_layout()
-    local shown = {}
-    for _, e in ipairs(rl) do shown[e[1]] = true end
+    holder:Resize(rw, math.max(1, EX.list_room(), total), false)
     -- ONE ROW COMPONENT PER INSTRUMENT EXISTS; THIS MODE DRAWS A SUBSET. A row this view does
     -- not list has to be taken off screen, not merely left unplaced: an unplaced row keeps the
     -- last view's coordinates and draws over whatever the new one put there (the rule
@@ -9767,11 +9471,15 @@ function EX.layout_held()
     --
     -- Two passes, and they cannot be merged: the hide pass must cover EVERY row, not only the
     -- ones this view lists.
-    local draw = {}
-    local keep = {}
-    for _, res in ipairs(list) do
-        draw[res] = true
-        keep[EX.ROW .. "_" .. EX.short(res)] = true
+    local keep, nh = {}, 0
+    for _, s in ipairs(slots) do
+        if s.key then
+            keep[EX.ROW .. "_" .. EX.short(s.key)] = true
+        else
+            nh = nh + 1
+            s.id = EX.HEAD .. "_" .. nh
+            keep[s.id] = true
+        end
     end
     -- HIDE BY WALKING THE COMPONENTS THAT EXIST, not the instrument list.
     --
@@ -9785,35 +9493,43 @@ function EX.layout_held()
     pcall(function() n = holder:ChildCount() end)
     for j = 0, n - 1 do
         local ok, child = pcall(function() return UIComponent(holder:Find(j)) end)
-        if ok and is_uicomponent(child) then
-            local id = child:Id()
-            if string.sub(id, 1, #EX.ROW) == EX.ROW and not keep[id] then
-                child:SetVisible(false)
-            end
-        end
+        if ok and is_uicomponent(child) and not keep[child:Id()] then child:SetVisible(false) end
     end
-    local i = 0
-    for _, res in ipairs(list) do
-        local row = EX.row(holder, res)
-        if is_uicomponent(row) then
-            do
-                local rx, ry = hx, hy + i * EX.pitch()
-                row:MoveTo(rx, ry)
+    -- EVERY OTHER ROW IS SHADED, counting afresh under each heading.
+    local shade = 0
+    for _, s in ipairs(slots) do
+        local ry = hy + s.y
+        if s.head then
+            shade = 0
+            EX.place_head(holder, s, hx, ry, rw)
+        else
+            local row = EX.row(holder, s.key)
+            if is_uicomponent(row) then
+                row:MoveTo(hx, ry)
                 row:SetCanResizeWidth(true)
-                row:Resize(EX.z(EX.sc(880)), EX.z(40), false)
+                row:SetCanResizeHeight(true)
+                row:Resize(rw, s.h, false)
                 row:SetVisible(true)
-                place(row, rl, rx, ry)
-                -- ANY cell this mode does not place must be hidden, not just the buttons: an
-                -- unplaced component keeps its last position and would sit on top of whatever
-                -- the new mode put there.
-                for _, b in ipairs(EX.ROW_CELLS) do
-                    if not shown[b] then
-                        local c = find_uicomponent(row, b)
-                        if is_uicomponent(c) then c:SetVisible(false) end
+                local rl, shown = EX.row_layout(s.key), {}
+                -- ONLY WHEN ITS TABLE, ITS SHADE OR THE BOX CHANGED: the cells moved with the row. A draw that hides a
+                -- placed cell shows it again itself.
+                local id, laid = row:Id() .. "/cells", tostring(rl) .. "/" .. shade % 2 .. "/" .. EX.BOX
+                if EX.drawn[id] ~= laid then
+                    EX.drawn[id] = laid
+                    for _, e in ipairs(rl) do shown[e[1]] = true end
+                    place(row, rl, hx, ry, true)
+                    -- ANY cell this mode does not place must be hidden, not just the buttons: an
+                    -- unplaced component keeps its last position and would sit on top of whatever
+                    -- the new mode put there.
+                    for _, b in ipairs(EX.ROW_CELLS) do
+                        if not shown[b] or (b == "band" and shade % 2 == 0) then
+                            local c = find_uicomponent(row, b)
+                            if is_uicomponent(c) then c:SetVisible(false) end
+                        end
                     end
                 end
-                i = i + 1
             end
+            shade = shade + 1
         end
     end
 
@@ -9822,29 +9538,62 @@ function EX.layout_held()
     EX.apply_tips(panel, holder)
 end
 
+-- ONE HEADING INSIDE A LIST, made the first time a list needs that many. Its words belong to where it stands, so the
+-- layout writes them.
+EX.HEAD_COLS = { { "hd_c1", 330, 0, 130 }, { "hd_c2", 480, 0, 70 }, { "hd_c3", 560, 0, 80 }, { "hd_c4", 680, 0, 106 } }
+function EX.place_head(holder, s, x, y, w)
+    local c = find_uicomponent(holder, s.id)
+    if not is_uicomponent(c) then
+        pcall(function() holder:CreateComponent(s.id, EX.HEAD_FILE .. EX.SIZES[EX.SIZE][3]) end)
+        c = find_uicomponent(holder, s.id)
+        if not is_uicomponent(c) then return end
+    end
+    c:MoveTo(x, y)
+    c:SetCanResizeWidth(true)
+    c:SetCanResizeHeight(true)
+    c:Resize(w, s.h, false)
+    c:SetVisible(true)
+    local band, top, cols = s.head.band == true, y + EX.z(s.gap), s.head[2] or {}
+    place(c, { { "hd_band", 0, 0, EX.ROW_W }, { "hd_text", band and 10 or 2, band and 2 or 0, 320 },
+               { "hd_rule", 0, 25, EX.ROW_W } }, x, top, true)
+    place(c, EX.HEAD_COLS, x, top, true)
+    local function part(id, on, text)
+        local k = find_uicomponent(c, id)
+        if not is_uicomponent(k) then return end
+        if text then k:SetStateText(text) end
+        k:SetVisible(on)
+    end
+    part("hd_band", band)
+    part("hd_rule", not band)
+    part("hd_text", true, s.head[1])
+    for i, e in ipairs(EX.HEAD_COLS) do part(e[1], cols[i] ~= nil, cols[i] and EX.dim(cols[i]) or "") end
+end
+
 -- WHICH CELLS CARRY A HOVER STATE. Must match the components given hover=... in
 -- tools/gen_exchange_ui.py; its selftest asserts every interactive component has one, and this
 -- generator's check_lua_hover() asserts the two lists agree. They are the only cells that both
 -- light on mouseover AND carry a label the script rewrites.
-EX.TWO_STATE_CELLS = { btn_buy = true, btn_sell = true,
-                      ord_side = true, ord_cmp = true, ord_down = true, ord_up = true,
-                      ord_place = true,
-                      -- The two amount buttons carry a live number as their label, so the
-                      -- hover state going stale would show the wrong size to the one player
-                      -- most likely to be looking - the one with the pointer on it.
-                      btn_amount = true, ord_qty = true,
-                      btn_amt_down = true, btn_amt_up = true,
-                      ord_qty_down = true, ord_qty_up = true }
+EX.TWO_STATE_CELLS = { btn_buy = true, btn_sell = true, btn_tithe = true,
+                       btn_amount = true, btn_amt_down = true, btn_amt_up = true }
+for k in pairs(EX.TICKET_BTNS) do EX.TWO_STATE_CELLS[k] = true end
 -- THE TABS ARE BUTTONS TOO: a label written to one state only vanishes the instant the mouse
 -- is over it. FILLED FROM EX.MODES rather than listed, so a new view's tab cannot be missed.
 for _, m in ipairs(EX.MODES) do EX.TWO_STATE_CELLS[EX.tab_name(m)] = true end
 for i = 1, EX.SUB_SLOTS do EX.TWO_STATE_CELLS[EX.sub_name(i)] = true end
 
--- WHAT EACH ROW CELL ALREADY SAYS, by row and cell name: a built list redraws every row on a
+-- THE QUIET WORDS: a page's line under its title, the names of its figures, its hints. Coloured here because the game
+-- draws a runtime component's text in one cream, whatever colour its file gives.
+EX.MUTED = { sub_title = true, empty_text = true, chart_note = true, chart_y_hi = true, chart_y_mid = true,
+             chart_y_lo = true, chart_x_left = true, chart_x_mid = true, chart_x_right = true, ord_sub = true,
+             ord_lab_side = true, ord_lab_cmp = true, ord_lab_price = true, ord_lab_qty = true, ord_standing = true,
+             ord_standing2 = true, lab_price = true, lab_sell = true, lab_hold = true }
+for i = 1, EX.CHIPS do EX.MUTED["chip_" .. i .. "_head"] = true end
+
+-- WHAT EACH ROW CELL ALREADY SAYS OR SHOWS, by row and cell name: a built list redraws every row on a
 -- trade, and most of them have not changed. EX.build_panel empties it, because a new panel is
 -- new components with nothing written on them.
 --
--- ROW CELLS ONLY. Nothing writes a row cell but set_text, so nothing can make the memo stale;
+-- ROW CELLS ONLY. Nothing writes a row cell but set_text and picture, so nothing can make the memo stale;
 -- a PANEL cell is also written directly (EX.clear_ticket blanks the ticket, EX.draw_chart its
 -- axes), and a memo there would skip rewriting text that is no longer on screen.
 EX.drawn = {}
@@ -9853,6 +9602,7 @@ local function set_text(parent, child, text)
     local c = find_uicomponent(parent, child)
     if not is_uicomponent(c) then return end
     c:SetVisible(true)
+    if EX.MUTED[child] and text ~= "" then text = EX.dim(text) end
     local id = parent:Id()
     if string.sub(id, 1, #EX.ROW) == EX.ROW then
         local key = id .. "/" .. child
@@ -9875,7 +9625,13 @@ local function set_text(parent, child, text)
     c:SetStateText(text)
     c:SetState("standard")
     c:SetStateText(text)
-    if was and was ~= "" and was ~= "standard" then c:SetState(was) end
+    if was == "hover" then
+        -- Lit only while the mouse is on it: a tab left without the engine noticing would stay lit until its next click.
+        local ok, on = pcall(function() return c:IsMouseOverChildren() end)
+        if not ok or on then c:SetState(was) end
+    elseif was and was ~= "" and was ~= "standard" then
+        c:SetState(was)
+    end
 end
 
 function EX.draw_spark(row, res)
@@ -9906,10 +9662,10 @@ function EX.draw_spark(row, res)
                 local frac = (v - lo) / (hi - lo)
                 local px = math.floor(stub + frac * (spark_h - stub))
                 bar:SetCanResizeHeight(true)
-                bar:Resize(EX.z(7), px)
+                bar:Resize(EX.z(EX.SPARK_BAR_W), px)
                 -- bottom-align by hand: imagedock is ignored like every other dock attribute,
                 -- so a shorter bar would otherwise hang from the top and read upside down
-                bar:MoveTo(sx + i * EX.z(9), sy + (spark_h - px))
+                bar:MoveTo(sx + EX.z(EX.SPARK_PITCH) * i, sy + (spark_h - px))
                 bar:SetVisible(true)
             else
                 bar:SetVisible(false)
@@ -9933,7 +9689,7 @@ local function fit(c, text)
     if not is_uicomponent(c) then return text end
     local w = c:Dimensions()
     local ok, need = pcall(function() return c:TextDimensionsForText(text) end)
-    if not ok or not need or need <= w then return text end
+    if not ok or not need or need <= w then return text, ok and (need or 0) > 0 end
     -- Drop trailing words until it fits. Bounded by the word count, and only on a panel
     -- refresh, so the cost is nothing next to the 19 rows being rewritten around it.
     local words = {}
@@ -9942,9 +9698,195 @@ local function fit(c, text)
         words[#words] = nil
         local try = table.concat(words, " ") .. " ..."
         local ok2, n2 = pcall(function() return c:TextDimensionsForText(try) end)
-        if not ok2 or not n2 or n2 <= w then return try end
+        if not ok2 or not n2 or n2 <= w then return try, ok2 and n2 ~= nil end
     end
-    return text
+    return text, true
+end
+
+-- A LINE BROKEN INTO UP TO n, each as wide as `c` can draw, because no text here wraps. The last one is cut like any
+-- other (fit).
+function EX.wrap(c, text, n)
+    if not is_uicomponent(c) then return { text } end
+    local w = c:Dimensions()
+    local out, line = {}, nil
+    for word in string.gmatch(text, "%S+") do
+        local try = line and (line .. " " .. word) or word
+        local ok, need = pcall(function() return c:TextDimensionsForText(try) end)
+        if line and #out < n - 1 and ok and need and need > w then
+            out[#out + 1] = line
+            line = word
+        else
+            line = try
+        end
+    end
+    out[#out + 1] = fit(c, line or "")
+    return out
+end
+
+-- WRITE AND SHOW A PANEL PART, or hide it when there is nothing to say.
+local function say(panel, name, text)
+    local c = find_uicomponent(panel, name)
+    if not is_uicomponent(c) then return end
+    if text then set_text(panel, name, fit(c, text)) end
+    c:SetVisible(text ~= nil)
+end
+
+local function picture(parent, name, path)
+    local c = find_uicomponent(parent, name)
+    if not is_uicomponent(c) then return end
+    c:SetVisible(path ~= nil)
+    if not path then return end
+    local id = parent:Id()
+    if string.sub(id, 1, #EX.ROW) == EX.ROW then
+        local key = id .. "/" .. name
+        if EX.drawn[key] == path then return end
+        EX.drawn[key] = path
+    end
+    c:SetImagePath(path, 0)
+end
+
+-- A NAME OR A SENTENCE IN A ROW, cut to its box; a cut one keeps the whole of it in the tooltip, over the column's own
+-- or `tip`. MEASURED ONCE for a page and a box, and again next time if the engine gave no width.
+local function set_fit(row, cell, text, quiet, tip)
+    local hid, v = EX.CELL_TIP[cell], EX.view()
+    local key, sig = row:Id() .. "/" .. cell .. "/fit", v .. "/" .. EX.BOX .. "/" .. text
+    local was, short = EX.drawn[key], nil
+    if was and was[1] == sig then
+        short = was[2]
+    else
+        local c = find_uicomponent(row, cell)
+        if not is_uicomponent(c) then return end
+        local sure
+        short, sure = fit(c, text)
+        EX.drawn[key] = sure and { sig, short } or nil
+    end
+    set_text(row, cell, quiet and EX.dim(short) or short)
+    tip = tip or (EX.TIP_CELL_TEXT[v] or {})[hid] or (EX.TIPS[v] or {})[hid] or ""
+    if short ~= text then tip = text .. (tip ~= "" and "||" .. tip or "") end
+    row_tip(row, cell, tip)
+end
+
+-- CA's own name for the grey a quiet word takes. Never through fit(), which would measure the tags.
+function EX.dim(s) return "[[col:ui_font_faded_grey_beige]]" .. s .. "[[/col]]" end
+local function good(s) return "[[col:green]]" .. s .. "[[/col]]" end
+local function bad(s) return "[[col:red]]" .. s .. "[[/col]]" end
+
+-- A thin bar `w` long at a screen position; nothing at all when it has no length.
+local function bar(row, name, x, y, w)
+    local c = find_uicomponent(row, name)
+    if not is_uicomponent(c) then return end
+    c:SetVisible(w > 0)
+    if w <= 0 then return end
+    c:SetCanResizeWidth(true)
+    c:Resize(w, EX.z(3), false)
+    c:MoveTo(x, y)
+end
+
+-- MOVE A ROW'S CELL dx, dy off the place its table gives it.
+local function nudge(row, name, dx, dy)
+    local c = find_uicomponent(row, name)
+    if not is_uicomponent(c) then return end
+    for _, e in ipairs(EX.row_layout()) do
+        if e[1] == name then
+            local x, y = EX.grow(e, true)
+            local rx, ry = row:Position()
+            c:MoveTo(rx + EX.z(x + dx), ry + EX.z(y + dy))
+        end
+    end
+end
+
+-- THE FOOT, one line: what the page has to say, and a hint on the right when there is room for both.
+function EX.foot(panel, left, right)
+    local a, b = find_uicomponent(panel, "footer_text"), find_uicomponent(panel, "footer_text2")
+    if not (is_uicomponent(a) and is_uicomponent(b)) then return end
+    left = fit(a, left or "")
+    a:SetStateText(left)
+    local w = a:Dimensions()
+    local ok, room = pcall(function()
+        local n = a:TextDimensionsForText(left)
+        local m = b:TextDimensionsForText(right or "")
+        return n + m + EX.z(40) <= w
+    end)
+    local on = right ~= nil and ok and room
+    b:SetStateText(on and EX.dim(right) or "")
+    b:SetVisible(on)
+end
+
+-- A FOOT THAT NAMES THINGS: two names a clause, or one where two of the longest would be cut short. `line(n)` writes it.
+local function foot_fit(panel, line)
+    local two = line(2)
+    if fit(find_uicomponent(panel, "footer_text"), two) == two then return two end
+    return line(1)
+end
+
+-- THE MARK BESIDE THE BARS: this turn's move, an arrow for a change and a word for a price at its limit.
+EX.ARROWS = { [EX.TREND_UP] = "ui/skins/default/arrow_increase_1.png",
+              [EX.TREND_DOWN] = "ui/skins/default/arrow_decrease_1.png" }
+EX.TREND_TIPS = { [EX.TREND_UP] = "The price rose this turn.", [EX.TREND_DOWN] = "The price fell this turn.",
+                  [EX.TREND_CAP] = "At its highest limit. It cannot rise further.",
+                  [EX.TREND_FLOOR] = "At its lowest limit. It cannot fall further.",
+                  [EX.TREND_FLAT] = "The price held still this turn." }
+function EX.draw_trend(row, mark)
+    local arrow, tip = EX.ARROWS[mark], EX.TREND_TIPS[mark] or ""
+    picture(row, "row_arrow", arrow)
+    row_tip(row, "row_arrow", arrow and tip or "")
+    local flat = mark == EX.TREND_FLAT
+    set_text(row, "row_trend", flat and EX.dim(mark) or arrow and "" or mark)
+    nudge(row, "row_trend", flat and 8 or 2, 0)
+    row_tip(row, "row_trend", arrow and "" or tip)
+end
+
+-- WHAT YOU HOLD OF A GOOD OR A HOUSE, and what it costs or pays you beside it. Nothing held is a quiet dash and no Sell
+-- button: EX.draw_sell greys one that is under a lot.
+function EX.draw_held(row, res, other)
+    local held = EX.held(res)
+    set_text(row, "row_hold", held > 0 and EX.comma(held) or EX.dim("-"))
+    set_text(row, "row_rent", held > 0 and other or "")
+    local bs = find_uicomponent(row, "btn_sell")
+    EX.draw_sell(row, bs, res)
+    if is_uicomponent(bs) then bs:SetVisible(held > 0) end
+    return held
+end
+
+-- THE STOCKPILE BONUS under a holding: a lit piece a level, and the next one filling. EX.hold_tip has the numbers.
+EX.PIP_PITCH = 19           -- build_row's pips in tools/gen_exchange_ui.py: three 18px pieces, a pixel apart
+function EX.draw_pips(row, res, held)
+    local pips = find_uicomponent(row, "pips")
+    if not is_uicomponent(pips) then return end
+    local on = held > 0 and not EX.is_layer2(res)
+    pips:SetVisible(on)
+    nudge(row, "row_hold", 0, on and -3 or 0)
+    local x, y = pips:Position()
+    local tier = on and EX.stock_tier(held) or 0
+    local lo, hi = EX.STOCK_TIERS[tier] or 0, EX.STOCK_TIERS[tier + 1]
+    bar(row, "bar_g", x, y, tier > 0 and EX.z(EX.PIP_PITCH * tier - 1) or 0)
+    bar(row, "bar_a", x + EX.z(EX.PIP_PITCH * tier), y,
+        (on and hi) and math.floor(EX.z(EX.PIP_PITCH - 1) * (held - lo) / (hi - lo)) or 0)
+end
+
+-- A SHARE OUT OF A HUNDRED, under its figure. `cartel` paints half or more red.
+function EX.draw_share(row, pct, cartel)
+    local bg = find_uicomponent(row, "bar_bg")
+    if not is_uicomponent(bg) then return end
+    bg:SetVisible(pct ~= nil)
+    local x, y = bg:Position()
+    local full = bg:Dimensions()
+    local w = math.floor(full * math.max(0, math.min(100, pct or 0)) / 100)
+    local red = cartel and (pct or 0) >= 50
+    bar(row, "bar_a", x, y, red and 0 or w)
+    bar(row, "bar_r", x, y, red and w or 0)
+end
+
+-- FOUR FIGURES ABOVE A LIST, or under the chart: { picture or nil, name, figure } each. A box with none hides.
+function EX.draw_chips(panel, list)
+    for i = 1, EX.CHIPS do
+        local c, id = list[i], "chip_" .. i
+        local box = find_uicomponent(panel, id)
+        if is_uicomponent(box) then box:SetVisible(c ~= nil) end
+        picture(panel, id .. "_icon", c and c[1])
+        say(panel, id .. "_head", c and c[2])
+        say(panel, id .. "_val", c and c[3])
+    end
 end
 
 -- WHICH INSTRUMENT A ROW COMPONENT IS, inverting EX.ROW .. "_" .. EX.short(res). Walks
@@ -9969,42 +9911,34 @@ end
 -- cannot run refresh_panel (it needs a live faction, a stance vector and half the campaign
 -- interface), so anything written INSIDE refresh_panel is invisible to every check.
 -- EX.draw_chart is a function for the same reason.
-function EX.draw_intro(panel, rows_holder)
-    local lines = EX.intro_lines()
-    local i = 0
-    for _, res in ipairs(EX.mode_instruments()) do
-        local row = EX.row(rows_holder, res)
-        i = i + 1
-        if is_uicomponent(row) then
-            -- A SPARE ROW IS HIDDEN, NOT BLANKED: a blanked row still reserves its height under
-            -- the last paragraph, and the rows are the SAME components the commodity list uses,
-            -- so a spare left visible on the way in from Trade is a price under a paragraph.
-            row:SetVisible(lines[i] ~= nil)
-            if lines[i] then
-                set_text(row, "row_name", lines[i][1])
-                -- THE PICTURE BELONGS TO THE LINE, NOT THE ROW. Rows are built one per
-                -- instrument with that instrument's icon baked in, so a line that paints
-                -- nothing would draw row i's commodity icon. The blank rows and the closing
-                -- line hide the cell instead, explicitly: EX.layout has already shown it,
-                -- because EX.ROW_LAYOUT_INTRO names it.
-                local ic = find_uicomponent(row, "icon")
-                if is_uicomponent(ic) then
-                    local path = lines[i][2]
-                    if path then ic:SetImagePath(path, 0) end
-                    ic:SetVisible(path ~= nil)
-                end
-            end
+function EX.draw_intro(panel)
+    for i, c in ipairs(EX.intro_lines()) do
+        local id = "intro_" .. i
+        picture(panel, id .. "_icon", c[3])
+        say(panel, id .. "_head", c[1])
+        local n = (i == 1) and 2 or EX.INTRO_LINES
+        local first = find_uicomponent(panel, id .. "_l1")
+        local lines = EX.wrap(first, c[2], n)
+        for j = 1, n do say(panel, id .. "_l" .. j, lines[j]) end
+        -- One line stands half way down the first card.
+        if i == 1 and not lines[2] and is_uicomponent(first) then
+            local x = first:Position()
+            local _, py = panel:Position()
+            first:MoveTo(x, py + EX.z(117))
         end
     end
-    local i1 = find_uicomponent(panel, "footer_text")
-    local i2 = find_uicomponent(panel, "footer_text2")
-    if is_uicomponent(i1) then i1:SetStateText(fit(i1, EX.INTRO_FOOT1)) end
-    if is_uicomponent(i2) then i2:SetStateText(fit(i2, EX.INTRO_FOOT2)) end
+    EX.foot(panel, EX.INTRO_FOOT)
 end
 
--- THE ORDER TICKET. TOP-LEVEL, NOT A LOCAL INSIDE EX.draw_chart: the chart page and the
--- ledger page both place these cells and call this, so orders stay placeable with
--- deep_history off.
+-- THE INSTRUMENT THE CHART SHOWS, or nil: nothing chosen yet, or a house since delisted.
+function EX.charted()
+    for _, k in ipairs(EX.instruments()) do
+        if k == EX.selected then return k end
+    end
+    return nil
+end
+
+-- THE ORDER TICKET, on the chart page.
 --
 -- GATED ON THE SWITCH as well as on the selection. With orders off the chart page still exists
 -- and still places the ticket, and a live Place button with no ledger behind it creates orders
@@ -10012,11 +9946,11 @@ end
 -- keeps the dead button off the screen.
 function EX.clear_ticket(panel)
     for _, n in ipairs(EX.TICKET_CELLS) do
-        -- BLANK AND HIDDEN TOGETHER, not just blanked: five of these are BUTTONS, and a
-        -- blank-but-live button under "No commodity chosen" is still clickable.
+        -- BLANK AND HIDDEN TOGETHER, not just blanked: ten of these are BUTTONS, and a
+        -- blank-but-live button beside an empty chart is still clickable.
         --
         -- BOTH STATES, via set_text, even though the cell is about to be hidden: a later
-        -- SetVisible(true) with no text write in between must not show the old commodity's
+        -- SetVisible(true) with no text write in between must not show the old good's
         -- numbers left in the state the mouse was not over. Plain SetStateText reaches ONE state.
         local c = find_uicomponent(panel, n)
         if EX.TWO_STATE_CELLS[n] then
@@ -10030,52 +9964,48 @@ end
 
 function EX.draw_ticket(panel, res)
     if not is_uicomponent(panel) then return end
-    if not EX.feature("orders") then return EX.clear_ticket(panel) end
-    local known = false
-    for _, k in ipairs(EX.instruments()) do
-        if k == res then known = true break end
+    if not EX.feature("orders") or not res then return EX.clear_ticket(panel) end
+    -- AN EXPLICIT SHOW for the parts that carry no text, which a clear has hidden and only a layout would bring back.
+    for _, n in ipairs({ "ord_card", "ord_line1", "ord_line2" }) do
+        local c = find_uicomponent(panel, n)
+        if is_uicomponent(c) then c:SetVisible(true) end
     end
-    if not known then return EX.clear_ticket(panel) end
-    -- AN EXPLICIT SHOW, for the two ticket cells that carry no hover state and so do not go
-    -- through set_text's own SetVisible(true). Otherwise they depend on EX.layout() having
-    -- shown them, which fails when EX.refresh_panel() runs alone after a clear hid them.
-    local function show(name, text)
-        local c = find_uicomponent(panel, name)
-        if is_uicomponent(c) then
-            c:SetStateText(text)
-            c:SetVisible(true)
-        end
-    end
-    set_text(panel, "ord_side", EX.ord_side == "b" and "Buy" or "Sell")
-    set_text(panel, "ord_cmp", EX.ord_cmp == "le" and "At or below" or "At or above")
-    set_text(panel, "ord_down", "-")
-    set_text(panel, "ord_up", "+")
-    set_text(panel, "ord_place", "Place order")
-    set_text(panel, "ord_qty_down", "-")
-    set_text(panel, "ord_qty", EX.amount_units(res))
-    set_text(panel, "ord_qty_up", "+")
+    -- PAINTED FROM THE SAME SOURCE THE LIST ROWS USE, so the ticket and the row can never show two different pictures
+    -- for one good.
+    picture(panel, "chart_icon", EX.big_icon(res))
     local rung = EX.ord_rung or EX.current[res] or EX.neutral_rung()
-    -- THE GOODS AND THE GOLD, under the ticket. Written before the refusal branch below
-    -- returns, so a refused placement still shows what the player was trying to buy.
-    set_text(panel, "ord_cost", EX.amount_line(res, rung))
-    -- WHAT THE FILL WILL PAY, not the mid - see EX.order_price.
-    show("ord_price", tostring(EX.order_price(res, EX.ord_side, rung)) .. "g")
+    for name, text in pairs({
+        ord_title = "Standing order", ord_sub = "Filled as each turn starts",
+        ord_lab_side = "Side", ord_lab_cmp = "When the price is",
+        ord_lab_price = "Price", ord_lab_qty = "Amount",
+        ord_buy = "Buy", ord_sell = "Sell", ord_le = "At or below", ord_ge = "At or above",
+        ord_down = "-", ord_up = "+", ord_qty_down = "-", ord_qty_up = "+", ord_place = "Place order",
+        -- WHAT THE FILL WILL PAY, not the mid - see EX.order_price.
+        ord_price = EX.comma(EX.order_price(res, EX.ord_side, rung)),
+        ord_qty = EX.comma(EX.lot(res) * EX.clamp_lots(EX.amount)),
+        ord_cost = EX.amount_line(res, rung),
+    }) do say(panel, name, text) end
+    -- THE CHOSEN HALF of each pair, under a lit plate that carries its word.
+    for name, on in pairs({ ord_side_on = { EX.ord_side == "b" and "ord_buy" or "ord_sell",
+                                            EX.ord_side == "b" and "Buy" or "Sell" },
+                            ord_cmp_on = { EX.ord_cmp == "le" and "ord_le" or "ord_ge",
+                                           EX.ord_cmp == "le" and "At or below" or "At or above" } }) do
+        local plate, under = find_uicomponent(panel, name), find_uicomponent(panel, on[1])
+        if is_uicomponent(plate) and is_uicomponent(under) then plate:MoveTo(under:Position()) end
+        say(panel, name, on[2])
+    end
     -- THE LAST REFUSAL, IF THERE IS ONE, and it replaces the standing line rather than
     -- sharing it: a player who just pressed Place is being told why nothing happened, and
     -- that is the whole content of this cell until they change something.
-    if EX.ord_refusal then
-        show("ord_standing", EX.ord_refusal)
-        return
-    end
-    local nm = EX.instrument_name(res)
-    local standing = EX.orders_on(res)
-    if #standing == 0 then
-        show("ord_standing", "No standing order on " .. nm .. ".")
-    else
+    local text = EX.ord_refusal
+    if not text then
         local parts = {}
-        for i = 1, #standing do parts[i] = EX.order_text(standing[i]) end
-        show("ord_standing", "Standing on " .. nm .. ": " .. table.concat(parts, "; "))
+        for i, o in ipairs(EX.orders_on(res)) do parts[i] = EX.order_text(o) end
+        text = #parts == 0 and "No order stands on this." or "Standing: " .. table.concat(parts, "; ")
     end
+    local lines = EX.wrap(find_uicomponent(panel, "ord_standing"), text, 2)
+    say(panel, "ord_standing", lines[1])
+    say(panel, "ord_standing2", lines[2])
 end
 
 -- THE DEEP CHART. Same bar technique as EX.draw_spark, and the same trap: imagedock is
@@ -10084,118 +10014,73 @@ end
 --
 -- SCALED TO THE RANGE ACTUALLY VISITED, not to the full 42 steps, for the reason the
 -- sparkline is: against the whole ladder every real price history is a flat line.
+EX.CHART_PARTS = { "chart", "chart_base", "chart_grid_hi", "chart_grid_mid", "chart_grid_lo", "chart_y_hi",
+                   "chart_y_mid", "chart_y_lo", "chart_x_left", "chart_x_mid", "chart_x_right" }
 function EX.draw_chart()
     local panel = EX.panel()
     if not is_uicomponent(panel) then return end
-    local function say(name, text)
-        local c = find_uicomponent(panel, name)
-        if is_uicomponent(c) then c:SetStateText(text) end
-    end
-    -- THE AXES AND THE ICON GO BLANK TOGETHER, and every early return calls this. A label
-    -- is a panel-level component and keeps its last text until overwritten, so a cleared
-    -- selection would otherwise leave the last commodity's price scale standing.
-    local function blank_axes()
-        for _, n in ipairs({ "chart_y_hi", "chart_y_mid", "chart_y_lo",
-                             "chart_x_left", "chart_x_mid", "chart_x_right" }) do
-            say(n, "")
-        end
-    end
-    -- PAINTED FROM EX.icon, the same source the list rows use, so the chart and the row
-    -- can never show two different pictures for one commodity. Nil hides the cell rather
-    -- than leaving the previous commodity's icon, which would be a claim about the wrong
-    -- good - and a wrong image path draws a blank square and logs nothing, so a guess is
-    -- strictly worse than nothing.
-    local function paint_icon(res)
-        local ic = find_uicomponent(panel, "chart_icon")
-        if not is_uicomponent(ic) then return end
-        local path = res and EX.icon(res) or nil
-        if path then ic:SetImagePath(path, 0) end
-        ic:SetVisible(path ~= nil)
-    end
-    local chart = find_uicomponent(panel, "chart")
-    local function hide_bars()
-        if not is_uicomponent(chart) then return end
-        for i = 0, EX.DEEP_BARS - 1 do
-            local bar = find_uicomponent(chart, string.format("cbar_%02d", i))
-            if is_uicomponent(bar) then bar:SetVisible(false) end
-        end
-    end
-
-    -- NOTHING CHOSEN IS A LEGITIMATE STATE, not an error. The arrows are live on Trade
-    -- whether or not anything is selected, so this is the first thing most players will
-    -- see on this page and it has to tell them what to do.
-    local res = EX.selected
-    local known = false
-    for _, k in ipairs(EX.instruments()) do
-        if k == res then known = true break end
-    end
-    if not known then
-        say("chart_title", "No commodity chosen")
-        say("chart_axis", "")
-        say("chart_stats",
-            "Go back a page and click a commodity's name to chart its price here.")
-        say("chart_note", "")
-        blank_axes()
-        paint_icon(nil)
-        hide_bars()
-        EX.draw_ticket(panel, nil)
-        return
-    end
-
+    local res = EX.charted()
     -- THE TICKET DOES NOT NEED CHART HISTORY, only a selection: it places an order at the
-    -- current step, which exists from the first turn. Drawn here so both branches below get it.
+    -- current step, which exists from the first turn.
     EX.draw_ticket(panel, res)
-
-    local d, lo, hi = EX.deep_of(res)
-    local name = EX.instrument_name(res)
-    if #d == 0 then
-        say("chart_title", name)
-        say("chart_axis", "")
-        say("chart_stats", "No history yet. One bar is recorded at the end of each turn.")
-        say("chart_note", "")
-        blank_axes()
-        -- The icon still goes up. The commodity IS chosen here; it simply has no bars yet,
-        -- and the page should say which good it is waiting on.
-        paint_icon(res)
-        hide_bars()
-        return
+    local d, lo, hi = {}, nil, nil
+    if res then d, lo, hi = EX.deep_of(res) end
+    -- A bar is recorded once a turn and a trade moves the price at once, so the price now counts towards both ends.
+    if #d > 0 then
+        local now = EX.current[res] or EX.neutral_rung()
+        lo, hi = math.min(lo, now), math.max(hi, now)
+    end
+    local history = EX.feature("deep_history")
+    local plot = history and #d > 0
+    -- NO PLOT, NO AXES. A label is a panel-level component and keeps its last text until
+    -- overwritten, so a cleared selection would otherwise leave the last good's price scale standing.
+    for _, n in ipairs(EX.CHART_PARTS) do
+        local c = find_uicomponent(panel, n)
+        if is_uicomponent(c) then c:SetVisible(plot) end
     end
 
-    local now = d[#d]
-    say("chart_title", name .. ": " .. tostring(EX.price_at(now)) .. " gold")
-    say("chart_axis", string.format(
-        "Price in gold up the side, one bar a turn, this turn at the right. "
-        .. "%d of %d turns recorded.", #d, EX.DEEP_BARS))
-    say("chart_stats", string.format("High %d      Low %d      Now %d",
-        EX.price_at(hi), EX.price_at(lo), EX.price_at(now)))
-    -- The shock that is standing on this commodity, if one is. EX.shock_why is free text
-    -- and is also what the trade footer prints, so the two agree by construction.
-    local sh = EX.shock[res] or 0
-    local why = EX.shock_why[res]
-    if sh ~= 0 and why then
-        say("chart_note", string.format("Shaken %.1f steps (%s).", sh, EX.shock_cause(res, true)))
-    elseif hi == lo then
-        say("chart_note", "This price has not moved since it was first recorded.")
-    else
-        say("chart_note", "")
+    local chips, note = {}, nil
+    if not history then
+        note = "The price chart is switched off in this campaign's settings."
+    elseif not res then
+        note = "Nothing to show yet. Click a good's name on the Goods page."
+    elseif #d == 0 then
+        note = "No history yet. One bar is recorded at the end of each turn."
     end
-
-    paint_icon(res)
+    if res then
+        chips[1] = { nil, "Price now", EX.comma(EX.price(res)) }
+        if plot then
+            chips[2] = { nil, "Highest", EX.comma(EX.price_at(hi)) }
+            chips[3] = { nil, "Lowest", EX.comma(EX.price_at(lo)) }
+            -- The shock that is standing on this good, if one is. EX.shock_why is free text
+            -- and is also what the trade footer prints, so the two agree by construction.
+            local sh = EX.shock[res] or 0
+            if sh ~= 0 and EX.shock_why[res] then
+                note = string.format("Shaken %.1f steps (%s).", sh, EX.shock_cause(res, true))
+            elseif hi == lo then
+                note = "This price has not moved since it was first recorded."
+            end
+        end
+        chips[#chips + 1] = { nil, "You hold", EX.comma(EX.held(res)) }
+    end
+    EX.draw_chips(panel, chips)
+    say(panel, "chart_note", note)
+    if not plot then return end
 
     -- A FLAT HISTORY STILL HAS TO DRAW. Without this the divisor is zero and every bar is
     -- a nan; the sparkline carries the same guard.
     --
     -- ABOVE THE LABELS DELIBERATELY: the y scale has to describe the range the BARS are drawn
     -- against, not the range the data occupies, which on a flat history differ by this
-    -- widening. chart_stats above still reports the true high and low.
+    -- widening. The figures above still report the true high and low.
     if hi <= lo then lo, hi = lo - 1, hi + 1 end
 
     -- THE Y SCALE. price_at is continuous (the ladder is geometric, so it takes the half-step
     -- the middle gridline lands on) and the bar heights are linear in steps, so the midpoint
     -- label is price_at of the mid step, not the mean of the two gold prices.
-    say("chart_y_hi", tostring(EX.price_at(hi)))
-    say("chart_y_mid", tostring(EX.price_at((lo + hi) / 2)))
-    say("chart_y_lo", tostring(EX.price_at(lo)))
+    say(panel, "chart_y_hi", EX.comma(EX.price_at(hi)))
+    say(panel, "chart_y_mid", EX.comma(EX.price_at((lo + hi) / 2)))
+    say(panel, "chart_y_lo", EX.comma(EX.price_at(lo)))
 
     -- THE X SCALE. EX.remember_all appends exactly once per turn and only from the turn
     -- handler (never the first-tick path, so a reload cannot add a bar), so the newest bar is
@@ -10208,51 +10093,80 @@ function EX.draw_chart()
     for _, t in ipairs({ { "chart_x_left", 0 },
                          { "chart_x_mid", math.floor(EX.DEEP_BARS / 2) },
                          { "chart_x_right", EX.DEEP_BARS - 1 } }) do
-        if #d >= EX.DEEP_BARS - t[2] then
-            say(t[1], "Turn " .. tostring(turn_now - (EX.DEEP_BARS - 1 - t[2])))
-        else
-            say(t[1], "")
-        end
+        say(panel, t[1], #d >= EX.DEEP_BARS - t[2]
+            and "Turn " .. tostring(turn_now - (EX.DEEP_BARS - 1 - t[2])) or nil)
     end
 
+    local chart = find_uicomponent(panel, "chart")
     if not is_uicomponent(chart) then return end
     local cx, cy = chart:Position()
-    -- THE PLOT GROWS WITH THE PANEL (EX.fit): its height, each bar's width and the pitch
-    -- between them are the 1600x900 constants at the current box. The gridlines and labels
+    -- THE PLOT GROWS WITH THE PANEL (EX.fit): as tall as the page leaves it, each bar's width and the pitch
+    -- between them scaled to the current box. The gridlines and labels
     -- move with it through EX.GROW_CHART_Y, so the low line still sits on top of the floor stub.
-    local ch = EX.z(EX.sc(EX.CHART_H))
+    local ch = EX.z(EX.CHART_H + EX.GROW_E)
     local bw = EX.z(EX.sc(EX.CHART_BAR_W))
     local floor_px = EX.z(EX.CHART_FLOOR)
     for i = 0, EX.DEEP_BARS - 1 do
-        local bar = find_uicomponent(chart, string.format("cbar_%02d", i))
-        if is_uicomponent(bar) then
+        local b = find_uicomponent(chart, string.format("cbar_%02d", i))
+        if is_uicomponent(b) then
             -- history is most-recent-last, and so is the bar row
             local v = d[#d - (EX.DEEP_BARS - 1 - i)]
             if v then
                 local frac = (v - lo) / (hi - lo)
                 local px = math.floor(floor_px + frac * (ch - floor_px))
-                bar:SetCanResizeHeight(true)
-                bar:Resize(bw, px)
-                bar:MoveTo(cx + EX.z(EX.sc(i * EX.CHART_PITCH)), cy + (ch - px))
-                bar:SetVisible(true)
+                b:SetCanResizeWidth(true)
+                b:SetCanResizeHeight(true)
+                b:Resize(bw, px)
+                b:MoveTo(cx + EX.z(EX.sc(i * EX.CHART_PITCH + 2)), cy + (ch - px))
+                b:SetVisible(true)
             else
-                bar:SetVisible(false)
+                b:SetVisible(false)
             end
         end
     end
 end
 
--- THE FIVE STRINGS ONE DEAL DRAWS. Out of the draw call deliberately, the way EX.log_lines
+-- A TWO-LINE CARD: { icon, name, line, price, sell, hold, btn, off, tip }, with the page's own headings over its
+-- figures. `raw` marks a name with colour tags in it, which cannot be measured. A figure the page has no heading for is not on its table, and EX.layout keeps it hidden.
+function EX.draw_card(row, c)
+    if not is_uicomponent(row) then return end
+    -- HIDDEN, NOT SKIPPED. The row pool is fixed and outlives the page, so a row left alone
+    -- keeps last turn's text and draws it under a shorter list.
+    row:SetVisible(c ~= nil)
+    if not c then return end
+    -- THE ICON IS THE CARD'S, NOT THE ROW'S: a pool row has none of its own.
+    picture(row, "icon", c.icon)
+    if c.raw then set_text(row, "row_name", c.name) else set_fit(row, "row_name", c.name) end
+    set_fit(row, "row_trend", c.line, true)
+    local heads = EX.HEADERS[EX.view()] or {}
+    for hid, v in pairs({ hdr_price = c.price, hdr_sell = c.sell, hdr_hold = c.hold }) do
+        set_text(row, EX.TIP_CELL[hid], v)
+        set_text(row, EX.LAB_CELL[hid], heads[hid] or "")
+    end
+    set_text(row, "btn_buy", c.btn)
+    local bb = find_uicomponent(row, "btn_buy")
+    EX.set_off(bb, c.off == true)
+    row_tip(row, "btn_buy", c.tip)
+end
+
+-- THE STRINGS ONE DEAL DRAWS. Out of the draw call deliberately, the way EX.log_lines
 -- and EX.help_lines are: text computed inside EX.refresh_panel can only be checked by
 -- rendering a panel, and nothing offline renders one.
 --
 -- "Buys" AND "Sells" ARE FROM THE ACTOR'S SIDE, which is the side the name beside them is
--- on. The player does the opposite, and the price column says what that costs them.
+-- on. The player does the opposite, and the price says what that costs them.
 function EX.pct_off(px, res)
     local mkt = EX.price(res)
     local pc = (mkt and mkt > 0) and ((px - mkt) / mkt * 100) or 0
     pc = (pc >= 0) and math.floor(pc + 0.5) or -math.floor(-pc + 0.5)
     return string.format("%+d%%", pc)
+end
+
+-- GREEN WHEN THE GAP IS THE PLAYER'S: under the market on a buy, over it on a sale.
+function EX.edge_text(edge, buys)
+    if edge == "+0%" then return edge end
+    local under = string.sub(edge, 1, 1) == "-"
+    return (under == buys) and good(edge) or bad(edge)
 end
 
 function EX.deal_cells(i)
@@ -10276,9 +10190,10 @@ function EX.deal_cells(i)
     return {
         name  = EX.faction_display(d.fac),
         offer = (d.side == "buy" and "Buys " or "Sells ") .. lots .. EX.display(d.res),
-        price = d.px .. "g",
+        price = EX.comma(d.px),
         edge  = edge,
-        total = (d.px * d.lots) .. "g",
+        total = EX.comma(d.px * d.lots),
+        buys  = d.side == "sell",
         res   = d.res,
         take  = why_label or "Take",
         why   = why,
@@ -10291,38 +10206,15 @@ end
 --
 -- IT TAKES THE ROW AND THE INDEX, not the deal. EX.deal_cells already turns an index into
 -- every string this writes, and handing it a deal would give the row a second route to the
--- same five cells - the two would then be free to disagree about which faction a row names.
+-- same cells - the two would then be free to disagree about which faction a row names.
 function EX.draw_deal_row(row, i)
-    if not is_uicomponent(row) then return end
     local c = EX.deals[i] and EX.deal_cells(i)
-    -- HIDDEN, NOT SKIPPED. The row pool is fixed and outlives the page, so a row left alone
-    -- keeps last turn's text and draws it under a shorter list.
-    row:SetVisible(c ~= nil)
-    if not c then return end
-    -- THE COUNTERPARTY, and it is the name the settlement uses. EX.accept_deal passes d.fac to
+    -- THE COUNTERPARTY'S NAME is the name the settlement uses. EX.accept_deal passes d.fac to
     -- EX.apply_trade as `only`, so what this cell says is what the gold does - see
     -- EX.settle_counterparty's `only` parameter.
-    set_text(row, "row_name", c.name)
-    set_text(row, "row_trend", c.offer)
-    set_text(row, "row_price", c.price)
-    set_text(row, "row_sell", c.edge)
-    set_text(row, "row_hold", c.total)
-    -- THE ICON IS THE DEAL'S, NOT THE ROW'S. These rows are created with no instrument and no
-    -- icon baked in - same as the ledger's pool - so an unpainted cell would show whatever the
-    -- last view left in it.
-    local ic = find_uicomponent(row, "icon")
-    if is_uicomponent(ic) then
-        local path = EX.icon(c.res)
-        if path then ic:SetImagePath(path, 0) end
-        ic:SetVisible(path ~= nil)
-    end
-    -- THE ACCEPT BUTTON, WHOLLY DECIDED IN EX.deal_cells. Both states via set_text - btn_buy is
-    -- in EX.TWO_STATE_CELLS, so a hover state left unwritten shows the last view's label to the
-    -- one player already pointing at it.
-    set_text(row, "btn_buy", c.take)
-    local bb = find_uicomponent(row, "btn_buy")
-    EX.set_off(bb, c.why ~= nil)
-    set_tip(bb, c.why or EX.TIP_DEAL)
+    EX.draw_card(row, c and { icon = EX.icon(c.res), name = c.name, line = c.offer, price = c.price,
+                              sell = EX.edge_text(c.edge, c.buys), hold = c.total, btn = c.take,
+                              off = c.why ~= nil, tip = c.why or EX.TIP_DEAL } or nil)
 end
 
 -- ONE ROW OF THE CONTRACTS PAGE, k over the offers and then the open contracts. EX.deal_cells'
@@ -10368,7 +10260,8 @@ function EX.fwd_cells(k)
     return {
         name  = EX.faction_display(c.fac),
         offer = verb .. lots .. EX.display(c.res),
-        price = c.px .. "g",
+        price = EX.comma(c.px),
+        buys  = c.side ~= "buy",
         edge  = EX.pct_off(c.px, c.res),
         due   = (left <= 1) and "next turn" or ("in " .. left .. " turns"),
         res   = c.res,
@@ -10379,25 +10272,10 @@ function EX.fwd_cells(k)
 end
 
 function EX.draw_fwd_row(row, k)
-    if not is_uicomponent(row) then return end
     local c = EX.fwd_cells(k)
-    row:SetVisible(c ~= nil)
-    if not c then return end
-    set_text(row, "row_name", c.name)
-    set_text(row, "row_trend", c.offer)
-    set_text(row, "row_price", c.price)
-    set_text(row, "row_sell", c.edge)
-    set_text(row, "row_hold", c.due)
-    local ic = find_uicomponent(row, "icon")
-    if is_uicomponent(ic) then
-        local path = EX.icon(c.res)
-        if path then ic:SetImagePath(path, 0) end
-        ic:SetVisible(path ~= nil)
-    end
-    set_text(row, "btn_buy", c.take)
-    local bb = find_uicomponent(row, "btn_buy")
-    EX.set_off(bb, not c.live)
-    set_tip(bb, c.why or EX.TIP_FWD)
+    EX.draw_card(row, c and { icon = EX.icon(c.res), name = c.name, line = c.offer, price = c.price,
+                              sell = EX.edge_text(c.edge, c.buys), hold = c.due, btn = c.take,
+                              off = not c.live, tip = c.why or EX.TIP_FWD } or nil)
 end
 
 -- ROW k OF THE BONDS PAGE: the offers as posted (issues, then loans), then your bonds, then your
@@ -10439,7 +10317,7 @@ function EX.bond_cells(k)
     pcall(function() turn = cm:turn_number() end)
     local text, left, pay, rate, take, why, tip, cash
     if offer then
-        text = (lend and "Borrows " or "Lends ") .. x.amt .. "g for " .. x.term .. " turns"
+        text = (lend and "Borrows " or "Lends ") .. EX.comma(x.amt) .. " gold for " .. x.term .. " turns"
         left, pay = x.term, x.pay
         rate = string.format("%.1f%%", x.pay * 100 / x.amt)
         take = lend and "Lend" or "Borrow"
@@ -10449,12 +10327,13 @@ function EX.bond_cells(k)
             local gold = 0
             pcall(function() gold = cm:get_faction(EX.who()):treasury() end)
             if gold < x.amt then
-                take, why = "No gold", "You have " .. gold .. "g; this bond takes " .. x.amt .. "g."
+                take, why = "No gold", "You have " .. EX.comma(gold) .. " gold. This bond takes "
+                    .. EX.comma(x.amt) .. "."
             end
         end
     else
         local owed = x.p + x.late
-        text = lend and ("Owes you " .. owed .. "g") or ("You owe " .. owed .. "g")
+        text = (lend and "Owes you " or "You owe ") .. EX.comma(owed) .. " gold"
         left = x.at - turn
         -- THE LAST PAYMENT FALLS ON TURN at, so from then on nothing a turn is due, only arrears.
         pay = (turn < x.at) and x.c or nil
@@ -10465,12 +10344,12 @@ function EX.bond_cells(k)
             take, why = "At war", "At war with you: payments wait for peace."
         elseif lend and not no then
             take, cash = "Cash in", true
-            tip = "Take " .. back .. "g now instead of " .. (owed + x.c * left) .. "g over "
+            tip = "Take " .. EX.comma(back) .. " gold now instead of " .. EX.comma(owed + x.c * left) .. " over "
                 .. left .. ((left == 1) and " turn." or " turns.")
         elseif lend and x.late > 0 then
             take, why = "Behind", "The house is short of gold. It pays when it has it."
         elseif no == "poor" then
-            take, why = "Cash in", "The house cannot pay " .. back .. "g right now."
+            take, why = "Cash in", "The house cannot pay " .. EX.comma(back) .. " gold right now."
         else
             take, why = "Paying", lend and "The house pays you each turn." or "You pay the house each turn."
         end
@@ -10482,7 +10361,7 @@ function EX.bond_cells(k)
     return {
         name = EX.faction_display(x.fac),
         text = text,
-        pay  = pay and ((lend and "+" or "-") .. pay .. "g") or "-",
+        pay  = pay and ((lend and "+" or "-") .. EX.comma(pay)) or "-",
         rate = rate,
         due  = due,
         res  = x.fac,
@@ -10495,52 +10374,32 @@ function EX.bond_cells(k)
 end
 
 function EX.draw_bond_row(row, k)
-    if not is_uicomponent(row) then return end
     local c = EX.bond_cells(k)
-    row:SetVisible(c ~= nil)
-    if not c then return end
-    set_text(row, "row_name", c.name)
-    set_text(row, "row_trend", c.text)
-    set_text(row, "row_price", c.pay)
-    set_text(row, "row_sell", c.rate)
-    set_text(row, "row_hold", c.due)
-    local ic = find_uicomponent(row, "icon")
-    if is_uicomponent(ic) then
-        local path = EX.icon(c.res)
-        if path then ic:SetImagePath(path, 0) end
-        ic:SetVisible(path ~= nil)
-    end
-    set_text(row, "btn_buy", c.take)
-    local bb = find_uicomponent(row, "btn_buy")
-    EX.set_off(bb, not c.live)
-    set_tip(bb, c.why or c.tip or (c.lend and EX.TIP_BOND_LEND or EX.TIP_BOND_BORROW))
+    EX.draw_card(row, c and { icon = EX.big_icon(c.res), name = c.name, line = c.text,
+                              price = c.pay == "-" and EX.dim("-") or c.lend and good(c.pay) or bad(c.pay),
+                              sell = c.rate, hold = c.due, btn = c.take, off = not c.live,
+                              tip = c.why or c.tip or (c.lend and EX.TIP_BOND_LEND or EX.TIP_BOND_BORROW) } or nil)
 end
 
--- THE BONDS PAGE'S TWO FOOTER LINES. The net counts what the next turn start pays, so a
+-- THE BONDS PAGE'S FOOT. The net counts what the next turn start pays, so a
 -- position at war with you, or past its last payment, adds nothing.
 function EX.bonds_footer()
-    local l1
-    if EX.setting("ai_bonds") then
-        local o = #EX.bond_offers
-        l1 = o .. (o == 1 and " offer" or " offers") .. " this turn; " .. EX.bond_open("l")
-            .. " of " .. EX.BOND_OPEN_MAX .. " bonds and " .. EX.bond_open("b") .. " of "
-            .. EX.BOND_OPEN_MAX .. " loans open."
-    else
-        l1 = "New bonds and loans are switched off; the ones you hold still pay."
-    end
-    if #EX.bonds == 0 then
-        return l1, "Houses at war borrow from you; houses at peace lend to you. Both repay in full."
-    end
-    local turn = 0
-    pcall(function() turn = cm:turn_number() end)
-    local net = 0
-    for _, x in ipairs(EX.bonds) do
-        if turn < x.at and EX.treaty_tier(x.fac) ~= "war" then
-            net = net + ((x.side == "l") and x.c or -x.c)
+    local l1 = EX.bond_open("l") .. " of " .. EX.BOND_OPEN_MAX .. " bonds and " .. EX.bond_open("b")
+        .. " of " .. EX.BOND_OPEN_MAX .. " loans open."
+    if #EX.bonds > 0 then
+        local turn, net = 0, 0
+        pcall(function() turn = cm:turn_number() end)
+        for _, x in ipairs(EX.bonds) do
+            if turn < x.at and EX.treaty_tier(x.fac) ~= "war" then
+                net = net + ((x.side == "l") and x.c or -x.c)
+            end
         end
+        l1 = "Net " .. ((net >= 0) and "+" or "") .. EX.comma(net) .. " gold a turn.  " .. l1
     end
-    return l1, "Net " .. ((net >= 0) and "+" or "") .. net .. "g a turn. If a house dies, "
-        .. "its bond pays the wind-up rate and its loan falls due."
+    if not EX.setting("ai_bonds") then
+        return "New bonds and loans are switched off. The ones you hold still pay.", l1
+    end
+    return l1, "If a house dies, its bond pays the wind-up rate and its loan falls due."
 end
 
 -- A fund row's Buy tooltip when nothing refuses the buy (EX.draw_fund_row).
@@ -10554,7 +10413,7 @@ function EX.gold_short(px)
     local gold
     pcall(function() gold = cm:get_faction(EX.who()):treasury() end)
     if not gold or not px or gold >= px then return nil end
-    return "You have " .. gold .. "g; one lot costs " .. px .. "g.", "No gold"
+    return "You have " .. EX.comma(gold) .. " gold. One lot costs " .. EX.comma(px) .. ".", "No gold"
 end
 
 -- "Iron, Timber and Salt" - display names, joined the way a sentence joins them.
@@ -10563,15 +10422,6 @@ function EX.name_list(keys)
     for i, r in ipairs(keys) do t[i] = EX.instrument_name(r) end
     if #t < 2 then return t[1] or "" end
     return table.concat(t, ", ", 1, #t - 1) .. " and " .. t[#t]
-end
-
--- WHAT THE MEMBER ROWS BELOW ARE, for the footer: the goods by name, heaviest first as listed,
--- or how many houses and whose.
-function EX.fund_listing(F, n)
-    if EX.fund_goods(F) then
-        return (n > 0) and EX.name_list(EX.fund_by_share(F)) or "none made on this map"
-    end
-    return n .. (n == 1 and " house of " or " houses of ") .. F.peoples
 end
 
 -- "Holds Iron, Timber and Salt. Click to list them below."
@@ -10583,6 +10433,30 @@ function EX.fund_tip(F)
         what = "one lot of every listed house of " .. F.peoples
     end
     return "Holds " .. what .. ". Click to list them below."
+end
+
+function EX.fund_name(F)
+    if not F.own then return F.name end
+    local s = EX.fund_state(F)
+    local n = s and #s.m or 0
+    return "Index of " .. n .. (n == 1 and " house" or " houses")
+end
+
+-- WHY A FUND HAS NO PRICE, or nil when it has one.
+function EX.fund_empty(F)
+    if EX.fund_state(F) then return nil end
+    if EX.snap == nil and not F.own then return "Opens at the start of next turn." end
+    if F.own then return "Fewer than two of your houses are listed." end
+    if EX.fund_goods(F) then return "Fewer than two of its goods are made here." end
+    return "Fewer than two of its houses are listed."
+end
+
+-- A FUND'S PICTURE: the index's own, a goods fund's first good, or the heaviest house's flag.
+function EX.fund_icon(F)
+    if F.own then return "ui/skins/default/icon_income_large.png" end
+    if EX.fund_goods(F) then return EX.icon(F.goods[1]) end
+    local top = EX.fund_by_share(F)[1]
+    return top and EX.big_icon(top) or EX.art("office")
 end
 
 -- A FUND ROW'S CELLS, out of the draw for EX.deal_cells' reason. The fund whose members are
@@ -10597,22 +10471,25 @@ function EX.fund_cells(F)
     local px = EX.fund_buy_price(F)
     local why, label = EX.fund_refusal(F)
     if not why then why, label = EX.gold_short(px) end
-    local name = F.own and ("Index of " .. n .. (n == 1 and " house" or " houses")) or F.name
+    local name = EX.fund_name(F)
     local sel = EX.fund_selected()
     if EX.fund_row_count() > 1 and sel and sel.id == F.id then
         name = "[[col:yellow]]" .. name .. "[[/col]]"
     end
-    -- SHARE READS THE MEMBER COUNT: a fund is 100 percent of itself, which says nothing.
     local one, many = " house", " houses"
     if EX.fund_goods(F) then one, many = " good", " goods" end
+    -- THE INDEX'S NAME ALREADY COUNTS ITS HOUSES.
+    local line = F.own and "Every house of your people, in one lot" or (n .. (n == 1 and one or many))
+    if due > 0 then line = "Pays you " .. EX.comma(due) .. " gold a turn" end
     return {
         name     = name,
         name_tip = EX.fund_tip(F),
-        price    = px and tostring(px) or "-",
-        div      = (s and not EX.fund_goods(F)) and ("+" .. EX.fund_dividend_lot(F)) or "-",
-        share    = s and (n .. (n == 1 and one or many)) or "-",
-        trend    = EX.fund_trend(F),
-        held     = tostring(u) .. ((due > 0) and ("  +" .. due .. "g") or ""),
+        line     = EX.fund_empty(F) or line,
+        empty    = s == nil,
+        price    = px and EX.comma(px) or "-",
+        div      = (s and not EX.fund_goods(F)) and ("+" .. EX.comma(EX.fund_dividend_lot(F))) or "-",
+        held     = u,
+        worth    = math.floor(u * (EX.fund_sell_price(F) or 0) / EX.HOUSE_LOT_SIZE),
         buy      = label or ("Buy " .. lot),
         buy_why  = why,
         sell     = "Sell " .. lot,
@@ -10626,117 +10503,73 @@ function EX.fund_member_cells(F, m)
     for _, x in ipairs((EX.fund_state(F) or { m = {} }).m) do sum = sum + EX.fund_weight(F, x) end
     local dead = EX.fund_dead(F, m)
     local goods = EX.fund_goods(F)
-    local share = (sum > 0) and math.floor(EX.fund_weight(F, m) * 100 / sum + 0.5) or 0
     return {
         name  = goods and EX.instrument_name(m) or EX.faction_display(m),
-        price = dead and "-" or tostring(EX.price(m)),
-        div   = (dead or goods) and "-" or ("+" .. EX.dividend(m)),
-        share = share .. "%",
-        trend = dead and "-" or EX.trend_arrow(m),
-        held  = tostring(EX.held(m)),
+        price = dead and "-" or EX.comma(EX.price(m)),
+        div   = (dead or goods) and "-" or ("+" .. EX.comma(EX.dividend(m))),
+        share = (sum > 0) and math.floor(EX.fund_weight(F, m) * 100 / sum + 0.5) or 0,
     }
 end
 
 function EX.draw_fund_row(row, F)
     if not is_uicomponent(row) then return end
     local c = EX.fund_cells(F)
-    set_text(row, "row_name", c.name)
-    set_tip(find_uicomponent(row, "row_name"), c.name_tip)
-    set_text(row, "row_price", c.price)
-    set_text(row, "row_sell", c.div)
-    set_text(row, "row_supply", c.share)
-    set_text(row, "row_trend", c.trend)
-    set_text(row, "row_hold", c.held)
-    -- NO ICON AND NO SPARKLINE: a fund keeps no price history of its own.
-    for _, id in ipairs({ "icon", "spark" }) do
-        local x = find_uicomponent(row, id)
-        if is_uicomponent(x) then x:SetVisible(false) end
+    -- WITH NO PRICE THERE ARE NO FIGURES, and the reason takes their room: sized first, because EX.draw_card cuts the
+    -- line to the box it finds.
+    local line = find_uicomponent(row, "row_trend")
+    if is_uicomponent(line) then
+        local _, h = line:Dimensions()
+        line:SetCanResizeWidth(true)
+        line:Resize(EX.z(EX.sc(c.empty and 580 or 264)), h, false)
     end
-    set_text(row, "btn_buy", c.buy)
+    EX.draw_card(row, { icon = EX.fund_icon(F), name = c.name, raw = true, line = c.line, price = c.price,
+                        sell = c.div == "-" and EX.dim("-") or c.div,
+                        hold = c.held > 0 and EX.comma(c.held) or EX.dim("-"), btn = c.buy,
+                        off = c.buy_why ~= nil, tip = c.buy_why or EX.TIP_INDEX_BUY })
+    row_tip(row, "row_name", c.name_tip)
+    row_tip(row, "row_hold", EX.TIPS.index.hdr_hold
+        .. (c.held > 0 and "||They would fetch " .. EX.comma(c.worth) .. " gold now." or ""))
     set_text(row, "btn_sell", c.sell)
-    local bb = find_uicomponent(row, "btn_buy")
     local bs = find_uicomponent(row, "btn_sell")
-    EX.set_off(bb, c.buy_why ~= nil)
-    set_tip(bb, c.buy_why or EX.TIP_INDEX_BUY)
     EX.set_off(bs, c.sell_off)
-    set_tip(bs, c.sell_off and EX.TIP_SELL_NONE or EX.TIP_SELL)
+    row_tip(row, "btn_sell", c.sell_off and EX.TIP_SELL_NONE or EX.TIP_SELL)
+    if is_uicomponent(bs) then bs:SetVisible(c.held > 0) end
+    for _, id in ipairs({ "lab_price", "row_price", "lab_sell", "row_sell", "lab_hold", "row_hold" }) do
+        local k = find_uicomponent(row, id)
+        if is_uicomponent(k) then k:SetVisible(not c.empty) end
+    end
 end
 
 function EX.draw_index_row(row) return EX.draw_fund_row(row, EX.index_fund(EX.index_culture())) end
 
--- BUTTONS HIDDEN, not greyed: a member is traded on its own page, and a live-looking Buy here
--- would read as buying the fund.
+-- NO BUTTONS: a member is traded on its own page, and a live-looking Buy here would read as buying the fund.
 function EX.draw_fund_member(row, F, m)
     if not is_uicomponent(row) then return end
     local c = EX.fund_member_cells(F, m)
-    set_text(row, "row_name", c.name)
+    set_fit(row, "row_name", c.name, false, "")
     set_text(row, "row_price", c.price)
     set_text(row, "row_sell", c.div)
-    set_text(row, "row_supply", c.share)
-    set_text(row, "row_trend", c.trend)
-    set_text(row, "row_hold", c.held)
-    local ic = find_uicomponent(row, "icon")
-    if is_uicomponent(ic) then
-        local path = EX.icon(m)
-        if path then ic:SetImagePath(path, 0) end
-        ic:SetVisible(path ~= nil)
-    end
+    set_text(row, "row_supply", c.share .. "%")
+    EX.draw_share(row, c.share)
+    picture(row, "icon", EX.icon(m))
     EX.draw_spark(row, m)
-    for _, id in ipairs({ "btn_buy", "btn_sell" }) do
-        local x = find_uicomponent(row, id)
-        if is_uicomponent(x) then x:SetVisible(false) end
-    end
 end
 
 function EX.draw_index_member(row, h) return EX.draw_fund_member(row, (EX.fund_selected()), h) end
 
 function EX.fund_footer(F)
-    local s = EX.fund_state(F)
-    local goods = EX.fund_goods(F)
-    local l1
-    if not s then
-        if F.own then
-            l1 = "No index: fewer than two houses of your people are listed."
-        elseif goods then
-            l1 = F.name .. ": fewer than two of its goods are produced on this map."
-        else
-            l1 = F.name .. ": fewer than two of its houses are listed."
-        end
-    else
-        local n = #s.m
-        local u = EX.fund_units_of(F)
-        local worth = math.floor(u * (EX.fund_sell_price(F) or 0) / EX.HOUSE_LOT_SIZE)
-        local one, many = " house", " houses"
-        if goods then one, many = " good", " goods" end
-        local held = "hold " .. u .. " units, worth " .. worth .. "g"
-        local due = EX.fund_due(F, u)
-        if due > 0 then held = held .. ", paying +" .. due .. "g a turn" end
-        -- WITH A CHOICE OF FUNDS the line opens with what the rows above it are. The index alone
-        -- keeps the short line: there is nothing else it could be listing.
-        if EX.fund_row_count() > 1 then
-            l1 = "Listing " .. (F.own and "the index" or F.name) .. ": " .. EX.fund_listing(F, n)
-                .. ". " .. (EX.fund_buy_price(F) or 0) .. " a lot; you " .. held .. "."
-        else
-            l1 = F.name .. " " .. (EX.fund_buy_price(F) or 0) .. " a lot, " .. n
-                .. (n == 1 and one or many) .. ". You " .. held .. "."
-        end
-        if n < EX.INDEX_MIN then l1 = l1 .. " Buying needs two" .. many .. "." end
+    local s, goods_in = EX.fund_state(F), EX.fund_goods(F)
+    if s and #s.m < EX.INDEX_MIN then
+        return "Buying needs two" .. (goods_in and " goods" or " houses") .. " in the fund. You can still sell."
     end
-    local l2 = goods and "Goods nothing makes leave the fund at their price, and rejoin when made again."
+    return goods_in and "Goods nothing makes leave the fund at their price, and rejoin when made again."
         or "A new house joins without moving the price. One that dies leaves at the wind-up rate."
-    local cut = (s and #s.m or 0) - (EX.MAX_ROWS - EX.fund_row_count())
-    if cut > 0 then
-        local noun = goods and (cut == 1 and " good" or " goods")
-            or (cut == 1 and " smaller house" or " smaller houses")
-        l2 = cut .. noun .. " not shown. " .. l2
-    end
-    return l1, l2
 end
 
 function EX.index_footer() return EX.fund_footer((EX.fund_selected())) end
 
--- THE FUNDS PAGE'S ROWS, out of refresh_panel so the layout harness can run it. Returns the two
--- footer lines for refresh_panel to fit and set.
+-- THE FUNDS PAGE'S ROWS, out of refresh_panel so the layout harness can run it. Returns the
+-- foot's line.
 function EX.draw_funds(rows_holder)
     local funds = EX.funds_for(EX.index_culture())
     local F = EX.fund_selected()
@@ -10748,29 +10581,20 @@ function EX.draw_funds(rows_holder)
     return EX.fund_footer(F)
 end
 
--- THE TWO FOOTER LINES OF THE DEALS TAB, both pages. Out of the draw for EX.deal_cells' reason.
+-- THE FOOT OF THE DEALS TAB, both pages. Out of the draw for EX.deal_cells' reason.
 function EX.deals_footer()
     if EX.on_contracts() then
-        local l1
-        if EX.setting("ai_forwards") then
-            local o = #EX.fwd_offers
-            l1 = o .. (o == 1 and " contract offer" or " contract offers") .. " this turn; "
-                .. #EX.forwards .. " of " .. EX.FWD_OPEN_MAX .. " contracts open."
-        else
-            l1 = "New contracts are switched off; the ones you hold still deliver."
+        local open = #EX.forwards .. " of " .. EX.FWD_OPEN_MAX .. " contracts open"
+        if not EX.setting("ai_forwards") then
+            return "New contracts are switched off. The ones you hold still deliver.", open
         end
-        return l1, "Lots you cannot deliver settle in gold at the market price."
+        return "Lots you cannot deliver settle in gold at the market price.", open
     end
-    local l2 = "A deal lasts one turn and is gone at the next. The price is agreed: the market "
-        .. "markup does not apply to it."
-    if #EX.fwd_offers > 0 and #EX.deals_pages() > 1 then
-        l2 = "Contract offers, for delivery in later turns, are on the Contracts tab."
-    end
-    return EX.deals_line(), l2
+    return "The price is agreed, so the market markup does not apply to it."
 end
 
--- WHAT THE DEALS FOOTER SAYS, and the empty cases are the point of it. A blank list with no
--- sentence under it reads as a broken page; each of these three says something different
+-- WHAT AN EMPTY DEALS PAGE SAYS. A blank list with no
+-- sentence on it reads as a broken page; each of these says something different
 -- about the world, and EX.deal_ok returning can_issue and score separately is what makes the
 -- middle two distinguishable at all.
 --
@@ -10780,11 +10604,6 @@ function EX.deals_line()
     if not EX.setting("ai_deals") then
         return "Deals from the world are switched off in this campaign's settings."
     end
-    local n = #EX.deals
-    if n > 0 then
-        return n .. (n == 1 and " deal is" or " deals are") .. " on the table this turn, "
-            .. "up to " .. EX.opt("deal_max") .. ". Click one to take it; they expire at the turn end."
-    end
     if EX.deal_why == "declined" then
         return "Every faction in a position to deal turned you down this turn."
     end
@@ -10792,6 +10611,21 @@ function EX.deals_line()
         return "No faction on the map is in a position to deal with you this turn."
     end
     return "No deals this turn."
+end
+
+-- WHY THE LIST ON SCREEN IS EMPTY, or nil. Only the pages that can be empty have a line.
+function EX.empty_line()
+    if #EX.all_rows() > 0 then return nil end
+    local v = EX.view()
+    if v == "orders" then return "No standing orders. Pick a good on the Goods page, then set one beside its chart." end
+    if v == "contracts" then
+        return EX.setting("ai_forwards") and "No contracts this turn."
+            or "Contracts are switched off in this campaign's settings."
+    end
+    if v == "bonds" then return "No house wants to borrow or lend this turn." end
+    if v == EX.MODE_DEALS then return EX.deals_line() end
+    if v == EX.MODE_LOG then return "Nothing yet. Trades, refusals and closures are recorded here as they happen." end
+    return nil
 end
 
 -- THE PENDING TITHE, or nil: { res, amount, boon turns, wrath turns, turns left to pay }.
@@ -10822,13 +10656,13 @@ function EX.offer_cells(res)
     local patron = EX.patron()
     if EX.is_layer2(res) then
         local no = patron .. " has no use for these"
-        return { held = tostring(held), cost = "-", grants = no, status = "-", btn = "-",
+        return { held = EX.comma(held), cost = "-", grants = no, status = "-", btn = "-",
                  why = no .. "." }
     end
     local boon = EX.boon(res) or "-"
     local t = EX.tithe()
     if t and t.res == res then
-        local c = { held = tostring(held), cost = tostring(t.amount), grants = boon }
+        local c = { held = EX.comma(held), cost = tostring(t.amount), grants = boon }
         if held >= t.amount then
             c.status = "Due: " .. t.left .. (t.left == 1 and " turn" or " turns")
             c.btn = "Pay tithe"
@@ -10844,7 +10678,7 @@ function EX.offer_cells(res)
     end
     local cost = EX.offer_cost()
     local left = EX.offer_turns_left(res)
-    local c = { held = tostring(held), cost = tostring(cost), grants = boon }
+    local c = { held = EX.comma(held), cost = tostring(cost), grants = boon }
     if left > 0 then
         c.status = left .. (left == 1 and " turn left" or " turns left")
         c.btn = "Active"
@@ -10864,24 +10698,267 @@ end
 
 -- THE SELL BUTTON, on a Trade or Houses row. Greyed below one lot, which is the one sell
 -- EX.apply_trade refuses ("nothold"), so the click is never a silent no-op.
-function EX.draw_sell(bs, res)
+function EX.draw_sell(row, bs, res)
     if not is_uicomponent(bs) then return end
     local short = EX.held(res) < EX.lot(res)
     EX.set_off(bs, short)
-    set_tip(bs, short and EX.TIP_SELL_NONE or EX.TIP_SELL)
+    row_tip(row, "btn_sell", short and EX.TIP_SELL_NONE or EX.TIP_SELL)
 end
 
+-- THE SACRIFICE BUTTON SHOWS WHEN IT CAN BE PRESSED. A pending tithe's good has none: a click there pays the tithe
+-- (EX.apply_offer), and the card above the list is where that is said.
 function EX.draw_offer_row(row, res)
     if not is_uicomponent(row) then return end
     local c = EX.offer_cells(res)
-    set_text(row, "row_supply", c.held)
-    set_text(row, "row_price", c.cost)
-    set_text(row, "row_trend", c.grants)
-    set_text(row, "row_hold", c.status)
+    local ready, short = c.btn == "Sacrifice", c.btn == "Insufficient"
+    picture(row, "icon", EX.icon(res))
+    set_fit(row, "row_name", EX.display(res))
+    set_text(row, "row_supply", c.held == "0" and EX.dim("-") or c.held)
+    set_text(row, "row_price", short and EX.dim(c.cost) or c.cost)
+    set_fit(row, "row_trend", c.grants)
+    set_text(row, "row_hold", short and EX.dim(c.status) or good(c.status))
     set_text(row, "btn_buy", c.btn)
     local bb = find_uicomponent(row, "btn_buy")
-    EX.set_off(bb, c.why ~= nil)
-    set_tip(bb, c.why or c.tip)
+    EX.set_off(bb, not ready)
+    row_tip(row, "btn_buy", c.why or c.tip)
+    if is_uicomponent(bb) then bb:SetVisible(ready) end
+end
+
+-- THE TITHE, on its own card while one is due.
+function EX.draw_tithe(panel)
+    local t = EX.tithe()
+    if not t or not EX.in_layout("tithe_card") then return end
+    local c, name = EX.offer_cells(t.res), EX.display(t.res)
+    picture(panel, "tithe_icon", EX.icon(t.res))
+    set_text(panel, "tithe_head", bad(EX.patron() .. " demands " .. t.amount .. " " .. name))
+    -- WHAT PAYING EARNS WHILE IT CAN BE PAID, else what not paying costs. The button's tooltip has the rest.
+    say(panel, "tithe_line", t.left .. (t.left == 1 and " turn" or " turns") .. " left. You hold "
+        .. EX.comma(EX.held(t.res)) .. ". " .. (c.why and "Unpaid, the wrath lasts " .. t.wrath .. " turns."
+            or "Paying earns " .. t.turns .. " turns of favour: " .. (EX.boon(t.res) or "-") .. "."))
+    set_text(panel, "btn_tithe", c.why and c.status or "Pay the tithe")
+    local b = find_uicomponent(panel, "btn_tithe")
+    EX.set_off(b, c.why ~= nil)
+    set_tip(b, c.why or c.tip)
+end
+
+function EX.draw_stats_row(row, res)
+    if not is_uicomponent(row) then return end
+    local sup = (EX.supply or {})[res]
+    picture(row, "icon", EX.icon(res))
+    set_fit(row, "row_name", EX.display(res))
+    set_text(row, "row_supply", sup and EX.comma(sup) or EX.dim("-"))
+    local holder, held = EX.top_holder(res)
+    local pct = (holder and sup and sup > 0) and math.floor(held * 100 / sup + 0.5) or nil
+    picture(row, "crest", holder and EX.flag(holder, 24))
+    if holder then set_fit(row, "row_trend", EX.faction_display(holder)) else set_text(row, "row_trend", EX.dim("-")) end
+    set_text(row, "row_price", pct and pct .. "%" or EX.dim("-"))
+    EX.draw_share(row, pct, true)
+    local prem = EX.premium(res)
+    set_text(row, "row_hold", prem and string.format("%+.1f%%", prem) or EX.dim("-"))
+    EX.draw_spark(row, res)
+end
+
+-- A HOUSE. row_sell carries the dividend per SHARE and row_supply its capital.
+function EX.draw_house_row(row, res)
+    if not is_uicomponent(row) then return end
+    picture(row, "icon", EX.icon(res))
+    set_fit(row, "row_name", EX.faction_display(res))
+    EX.draw_spark(row, res)
+    -- THE WHOLE CLICK, not one lot of it. EX.trade moves EX.amount lots, so a
+    -- button that still reads "Buy 10" at x5 understates what pressing it does by
+    -- a factor of five - and this is the only place on the panel where the units
+    -- are unambiguous, because a row is one instrument with one lot size.
+    local lot = EX.lot(res) * EX.clamp_lots(EX.amount)
+    local bb = find_uicomponent(row, "btn_buy")
+    -- house_gone AS WELL AS is_delisted. A house killed during the player's own
+    -- turn is not settled until the next FactionTurnStart, so for the rest of that
+    -- turn is_delisted is still false while EX.apply_trade_held already refuses it.
+    if EX.is_delisted(res) or EX.house_gone(res) then
+        -- A DELISTED ROW STAYS ON SCREEN rather than vanishing: a row that
+        -- disappears takes the player's memory of what happened with it. Its button
+        -- is DISABLED, NOT HIDDEN, AND THE TOOLTIP SAYS WHY, since EX.apply_trade_held
+        -- refuses it with only a log line (the standard EX.gate_button sets).
+        for _, id in ipairs({ "row_price", "row_sell", "row_hold" }) do set_text(row, id, EX.dim("-")) end
+        set_text(row, "row_supply", EX.dim("Gone"))
+        set_text(row, "row_rent", "")
+        -- AND THE TREND. A dead house sits on the ladder floor, so its mark would
+        -- read a red "Lo" beside a price of "-".
+        EX.draw_trend(row, EX.TREND_FLAT)
+        set_text(row, "btn_buy", "Delisted")
+        EX.set_off(bb, true)
+        row_tip(row, "btn_buy", "This house is gone. Its shares settled once and the row is frozen.")
+        set_text(row, "btn_sell", "Delisted")
+        local bs = find_uicomponent(row, "btn_sell")
+        EX.set_off(bs, true)
+        if is_uicomponent(bs) then bs:SetVisible(false) end
+        return
+    end
+    EX.draw_trend(row, EX.trend_arrow(res))
+    -- buy_price, NOT price - the Price column must draw what EX.trade charges.
+    set_text(row, "row_price", EX.comma(EX.buy_price(res)))
+    local div = EX.dividend(res)
+    set_text(row, "row_sell", "+" .. EX.comma(div))
+    -- THREE STATES, NOT TWO. true/false/nil out of EX.holds_capital are held,
+    -- lost and "no capital to lose" respectively - collapsing nil into false
+    -- would read every CHARACTER_BOUND_HORDE house as lost forever.
+    local seat = EX.holds_capital(cm:get_faction(res))
+    set_text(row, "row_supply", seat == false and bad("Lost") or EX.dim(seat and "Held" or "Horde"))
+    set_text(row, "btn_sell", "Sell " .. EX.comma(lot))
+    local pays = div * EX.held(res)
+    EX.draw_held(row, res, pays > 0 and good("+" .. EX.comma(pays)) or "")
+    -- THE WAR LOCK REACHES PAPER TOO. EX.trade guards on EX.blocked with no
+    -- is_house exemption, so a share buy IS refused while the market is shut,
+    -- and the button has to say so.
+    --
+    -- Houses are exempt from hostility and from refusal (EX.refused_by and
+    -- EX.hostility both return early on is_house), so the only reason that can
+    -- land here is the war lock - but it is read through EX.buy_refusal rather
+    -- than EX.market_closed so this row can never disagree with the commodity
+    -- rows about what is wrong.
+    local why, why_label = EX.buy_refusal(res)
+    if not why then why, why_label = EX.gold_short(EX.buy_price(res)) end
+    set_text(row, "btn_buy", why_label or ("Buy " .. EX.comma(lot)))
+    EX.set_off(bb, why ~= nil)
+    row_tip(row, "btn_buy", why or EX.TIP_BUY)
+end
+
+-- ONE STANDING ORDER, by its place in the list - the index arithmetic EX.order_of_row uses for the
+-- Cancel click, so the row's text and its click agree about which order they mean even when two
+-- orders share an instrument (a ladder).
+function EX.draw_order_row(row, n)
+    local o = EX.orders[n]
+    EX.draw_card(row, o and { icon = EX.big_icon(o.res), name = EX.instrument_name(o.res), line = EX.order_text(o),
+                              -- THE SIDE'S OWN PRICE, not the mid: a sell order's row must not quote what a
+                              -- buyer would pay.
+                              price = EX.comma((o.side == "b") and EX.buy_price(o.res) or EX.sell_price(o.res)),
+                              btn = "Cancel", tip = EX.TIP_CANCEL } or nil)
+end
+
+function EX.draw_trade_row(row, res)
+    if not is_uicomponent(row) then return end
+    picture(row, "icon", EX.icon(res))
+    set_fit(row, "row_name", EX.display(res), false, EX.charts == false and EX.TIPS.trade.hdr_name or nil)
+    -- World output per turn, the number this good's price is derived from.
+    -- Layer 2 has no map supply signal at all, so it shows a dash, not a false zero.
+    local sup = (EX.supply or {})[res]
+    set_text(row, "row_supply", sup and EX.comma(sup) or EX.dim("-"))
+    EX.draw_spark(row, res)
+    EX.draw_trend(row, EX.trend_arrow(res))
+    local lot = EX.lot(res) * EX.clamp_lots(EX.amount)
+    local bb = find_uicomponent(row, "btn_buy")
+    -- WHY THE BUY IS DEAD, OR NIL. Both reasons - nothing on the map produces it,
+    -- and a house refusing you or the war lock - come back through one call, so
+    -- the price cell, the label, the disabled flag and the tooltip cannot disagree.
+    local why, why_label = EX.buy_refusal(res)
+    -- A refused buy shows "-": the price there is the MULT_MAX clamp, not a price
+    -- anyone would sell at.
+    -- buy_price, NOT price - the Buy column must draw what EX.trade charges.
+    set_text(row, "row_price", why and EX.dim("-") or EX.price_cell(res, true))
+    -- THE SELL PRICE IS SHOWN EVEN WHEN THE BUY PRICE IS NOT: a position carried in
+    -- from an older save has to be closable.
+    set_text(row, "row_sell", EX.price_cell(res, false))
+    -- PER-ROW, ON TOP OF THE STATIC COLUMN TIP set_tip already carries from
+    -- EX.apply_tips. Rebuilt every refresh so a trade or a treaty that moves the
+    -- hostility markup is reflected without waiting for a mode switch.
+    row_tip(row, "row_price", EX.buy_tip(res))
+    row_tip(row, "row_sell", EX.sell_tip(res))
+    row_tip(row, "row_hold", EX.hold_tip(res))
+    set_text(row, "btn_sell", "Sell " .. EX.comma(lot))
+    -- SELL IS NEVER REFUSED: refusal and the war lock are buy-side only, and the one thing
+    -- that greys Sell is holding less than a lot to sell.
+    local rent = EX.carry_cost(res)
+    EX.draw_pips(row, res, EX.draw_held(row, res, rent > 0 and bad("-" .. EX.comma(rent)) or ""))
+    -- The label comes from EX.buy_refusal beside the reason string, so "Closed"
+    -- can never sit on a row whose tooltip says a house refused it.
+    set_text(row, "btn_buy", why_label or ("Buy " .. EX.comma(lot)))
+    -- DISABLED, NOT HIDDEN, AND THE TOOLTIP SAYS WHY (see EX.buy_refusal).
+    --
+    -- WRITTEN BOTH WAYS ON EVERY REFRESH. A refusal lifts when the standing mends,
+    -- when a treaty is signed or when the house's book sells down on its own, and
+    -- a button still carrying last turn's reason is wrong the other way.
+    EX.set_off(bb, why ~= nil)
+    row_tip(row, "btn_buy", why or EX.TIP_BUY)
+end
+
+-- A LINE OF THE LOG OR THE GUIDE. The log's carry a picture; the guide's table has no icon to show one in.
+function EX.draw_line_row(row, line)
+    if not is_uicomponent(row) then return end
+    row:SetVisible(line ~= nil)
+    if not line then return end
+    if line[3] then set_fit(row, "row_name", line[1]) else set_text(row, "row_name", line[1]) end
+    set_fit(row, "row_trend", line[2])
+    -- THE ICON BELONGS TO THE LINE, NOT THE ROW. One about no good and no house gets the crate.
+    if line[3] then picture(row, "icon", line[3] ~= "" and EX.icon(line[3]) or EX.art("cargo")) end
+end
+
+-- EACH PAGE'S TITLE AND THE LINE UNDER IT, by EX.view(). Three have words of their own (EX.page_head).
+EX.PAGE_HEADS = {
+    trade = { "Trade", "Every good, its price, and what you hold." },
+    orders = { "Standing orders", "They buy or sell for you as each turn starts, once the price is right." },
+    stats = { "Ownership", "Who makes each good, and what their grip adds to its price." },
+    houses = { "Houses", "Shares in other factions. Each pays you a dividend every turn." },
+    index = { "Funds", "Baskets of houses or goods, each bought and sold with one button." },
+    bonds = { "Bonds", "Lend to houses at war, or borrow from those at peace." },
+    deals = { "Deals", "Offers at an agreed price. They are gone at the end of this turn." },
+    contracts = { "Contracts", "A price fixed today, delivered in a later turn." },
+    log = { "Log", "What you and the world did to the market, newest first." },
+    help = { "Guide", "What every column, symbol and page means." },
+}
+function EX.page_head()
+    if EX.on_chart() then
+        local res = EX.charted()
+        if not res then return "Chart", "One good's price over the last turns, and its order ticket." end
+        local n = #(EX.deep[res] or {})
+        if n < 2 or not EX.feature("deep_history") then
+            return EX.instrument_name(res), EX.feature("orders") and "Set a standing order on it here."
+                or "Its price, one bar a turn."
+        end
+        return EX.instrument_name(res), "Its price over the last " .. n .. " turns."
+    end
+    if EX.mode == EX.MODE_OFFER then
+        return (EX.race and EX.race.offer_title) or "Offerings",
+            "Burn goods for favour that lasts " .. EX.OFFER_TURNS .. " turns."
+    end
+    if EX.mode == EX.MODE_INTRO then
+        return "Welcome to " .. (string.gsub(EX.the_name(), "^The ", "the ")), "The Guide has the rest."
+    end
+    local h = EX.PAGE_HEADS[EX.view()]
+    return h[1], h[2]
+end
+
+-- THE RAIL: whose market this is, the tabs, and what waits behind two of them.
+function EX.draw_rail(panel)
+    picture(panel, "rail_crest", EX.flag(EX.me(), 64))
+    local n1 = find_uicomponent(panel, "rail_name1")
+    local lines = EX.wrap(n1, EX.race_name(), 2)
+    say(panel, "rail_name1", lines[1])
+    say(panel, "rail_name2", lines[2])
+    -- One line stands half way down the crest.
+    if is_uicomponent(n1) then
+        local x = n1:Position()
+        local _, py = panel:Position()
+        n1:MoveTo(x, py + EX.z(lines[2] and 20 or 31))
+    end
+    -- LABELS ARE WRITTEN EVERY REFRESH for the same reason the row buttons'
+    -- are: set_text writes both states, and a label written once vanishes the moment the
+    -- mouse is over the button.
+    for _, m in ipairs(EX.MODES) do
+        local tab, label = find_uicomponent(panel, EX.tab_name(m)), EX.TAB_LABEL[m] or m
+        if is_uicomponent(tab) then
+            local here, locked = m == EX.mode, EX.tab_locked(m)
+            set_text(panel, EX.tab_name(m), here and label or EX.dim(label))
+            EX.set_off(tab, locked ~= nil)
+            set_tip(tab, locked or (here and "You are looking at this page.") or ("Open " .. label .. "."))
+        end
+    end
+    local n = #(EX.deals or {}) + #(EX.fwd_offers or {})
+    say(panel, "badge_deals", n > 0 and tostring(n) or nil)
+    say(panel, "badge_offer", (EX.tithe() and not EX.tab_locked(EX.MODE_OFFER)) and "Due" or nil)
+end
+
+function EX.treasury()
+    local f = cm:get_faction(EX.me())
+    return f and f:treasury() or 0
 end
 
 -- THIS MACHINE'S PANEL DRAWS THIS MACHINE'S PLAYER, and nobody else's. The deal, fwd, idx and
@@ -10890,40 +10967,30 @@ end
 -- to somebody else, draw nothing; the local player's next redraw is theirs.
 function EX.refresh_panel()
     if EX.who() ~= EX.me() then return end
+    -- ONE STANCE VECTOR FOR THE WHOLE REFRESH, EX.layout's way. A priced row asks EX.hostility four times, a sorted
+    -- list asks it per good each time the list is read, and unheld each ask re-walks the guild calling treaty_tier and
+    -- standing_of per member. See EX.hold_guild for the measured numbers.
+    if EX.guild_hold then return EX.refresh_held() end
+    EX.hold_guild()
+    local ok, r = pcall(EX.refresh_held)
+    EX.free_guild()
+    if not ok then error(r, 0) end
+end
+
+function EX.refresh_held()
     local panel = EX.panel()
     if not is_uicomponent(panel) then return end
     EX.refresh_button_tip()
-    local faction = cm:get_faction(EX.me())
-    local stats = (EX.mode == EX.MODE_STATS)
-    local offer = (EX.mode == EX.MODE_OFFER)
-    local houses = (EX.mode == EX.MODE_HOUSES)
-    local orders = EX.on_orders()
+    if EX.mode == EX.MODE_LOG then pcall(EX.log_scan) end
+    -- THE ROWS CHANGED UNDER THE PAGE: an offer taken, a tithe paid, a line added. Every row and heading is placed by
+    -- its position, so the page is laid out again before it is written.
+    if EX.laid ~= EX.scroll_key() then EX.layout() end
 
-    local title = find_uicomponent(panel, "title_text")
-    if is_uicomponent(title) then
-        -- THE TITLE IS MEASURED, NOT BUDGETED: fit() asks the component what a string WOULD
-        -- need with TextDimensionsForText and drops trailing words until it fits, so per-race
-        -- names are safe to author.
-        --
-        -- EVERY TITLE BUT ONE DERIVES from the race's name; only the Offerings view's is
-        -- authored, because it names the patron rather than the market.
-        -- "Exchange", NOT "Zharr Exchange": this is the fallback for an UNCOVERED race (most
-        -- of this mod's players), and a market's name is as race-specific as its god.
-        -- EX.the_name() uses the same word.
-        local nm = EX.race_name()
-        -- EX.the_name() carries the "The " rule; see the note beside it.
-        local t = EX.the_name()
-        if stats then t = nm .. ": Ownership"
-        elseif offer then t = (EX.race and EX.race.offer_title) or "Offerings"
-        elseif houses then
-            t = nm .. (EX.on_index() and ": Funds" or EX.on_bonds() and ": Bonds" or ": Houses")
-        elseif EX.mode == EX.MODE_INTRO then t = EX.the_name()
-        elseif EX.mode == EX.MODE_HELP then t = "How the " .. nm .. " works"
-        elseif EX.mode == EX.MODE_DEALS then
-            t = nm .. (EX.on_contracts() and ": Contracts" or ": Deals")
-        elseif EX.mode == EX.MODE_LOG then t = nm .. ": Log" end
-        title:SetStateText(fit(title, t))
-    end
+    local title, sub = EX.page_head()
+    say(panel, "title_text", title)
+    say(panel, "sub_title", sub)
+    EX.draw_rail(panel)
+    EX.draw_sections(panel)
     for hid, label in pairs(EX.HEADERS[EX.view()]) do
         local c = find_uicomponent(panel, hid)
         if is_uicomponent(c) then c:SetStateText(EX.sort_mark(hid, label)) end
@@ -10938,606 +11005,225 @@ function EX.refresh_panel()
         set_text(panel, "btn_amt_down", "-")
         set_text(panel, "btn_amt_up", "+")
     end
+    if EX.in_layout("empty_text") then say(panel, "empty_text", EX.empty_line()) end
 
-    -- THE TAB STRIP. Labels are written every refresh for the same reason the row buttons'
-    -- are: set_text writes both states, and a label written once vanishes the moment the
-    -- mouse is over the button.
-    --
-    -- THE CURRENT VIEW'S TAB IS DISABLED, which is how the strip says where you are. Disabled
-    -- and not hidden, with a tooltip that says why; hiding it would shuffle the other tabs
-    -- sideways every time the player changed view.
-    for _, m in ipairs(EX.MODES) do
-        local tab = find_uicomponent(panel, EX.tab_name(m))
-        if is_uicomponent(tab) then
-            set_text(panel, EX.tab_name(m), EX.TAB_LABEL[m] or m)
-            local here = (m == EX.mode)
-            local locked = EX.tab_locked(m)
-            EX.set_off(tab, here or locked ~= nil)
-            set_tip(tab, locked
-                    or (here and "You are looking at this view.")
-                    or ("Switch to " .. (EX.TAB_LABEL[m] or m) .. "."))
-        end
+    if EX.mode == EX.MODE_INTRO then return EX.draw_intro(panel) end
+    if EX.on_chart() then
+        EX.draw_chart()
+        return EX.foot(panel, "Treasury: " .. EX.comma(EX.treasury()) .. " gold",
+                       "Click another good on the Goods page to change the chart.")
     end
-    EX.draw_sections(panel)
-
-    -- THE ARROWS PAGE THE GUIDE AND NOTHING ELSE: the lists scroll, and Trade's chart and
-    -- ledger are buttons. Hidden, not greyed, elsewhere: a greyed control with nothing it could
-    -- ever do is noise.
-    local paging = (EX.mode == EX.MODE_HELP)
-    for _, nm in ipairs({ EX.MODE_PREV, EX.MODE_BTN, EX.NAV_PAGE }) do
-        local a = find_uicomponent(panel, nm)
-        if is_uicomponent(a) then
-            a:SetVisible(paging)
-            if paging and nm ~= EX.NAV_PAGE then
-                set_tip(a, "Page through the guide. The tabs below change view.")
-            end
-        end
-    end
-
-    -- THE CHART PAGE. Drawn here rather than returning early, so the footers, the tab
-    -- strip and the title below still run - the world lines are as worth reading on this
-    -- page as on the list. The row loop costs nothing: EX.mode_instruments is empty here.
-    if EX.on_chart() then EX.draw_chart() end
-
-    -- AND THE TICKET ON THE LEDGER PAGE. draw_chart draws it on the chart page; this page
-    -- places the same seven cells and nothing else would ever write them. It is the only
-    -- route to placing an order when deep_history is off.
-    if EX.on_orders() then EX.draw_ticket(panel, EX.selected) end
 
     local rows_holder = find_uicomponent(panel, "rows_holder")
-
-    -- THE GUIDE. It borrows the row components rather than owning any: one line per row, the
-    -- name cell for the term and the wide cell for the sentence. Everything else is hidden by
-    -- EX.layout, because EX.ROW_LAYOUT_HELP does not name it.
-    -- THE LOG, drawn exactly as the guide is - borrowed rows, name cell and wide cell. It
-    -- scans for changes first so a refusal that appeared this refresh is already in the list
-    -- by the time the rows are written.
-    -- THE DEALS PAGE. Drawn like the log and the guide (borrowed rows, written by position),
-    -- and it returns before EX.hold_guild for the same reason they do: no cell here asks a
-    -- price question of the guild. The ROW BODY is EX.draw_deal_row, a top-level function, for
-    -- the reason EX.draw_chart and EX.draw_intro are: nothing offline runs EX.refresh_panel.
-    if EX.mode == EX.MODE_DEALS then
-        local contracts = EX.on_contracts()
-        for i, key in ipairs(EX.mode_instruments()) do
-            local row = EX.row(rows_holder, key)
-            if contracts then EX.draw_fwd_row(row, i) else EX.draw_deal_row(row, i) end
-        end
-        local l1, l2 = EX.deals_footer()
-        local df1 = find_uicomponent(panel, "footer_text")
-        local df2 = find_uicomponent(panel, "footer_text2")
-        if is_uicomponent(df1) then df1:SetStateText(fit(df1, l1)) end
-        if is_uicomponent(df2) then df2:SetStateText(fit(df2, l2)) end
-        return
+    local v, rows = EX.view(), EX.mode_instruments()
+    local function each(draw)
+        for i, key in ipairs(rows) do draw(EX.row(rows_holder, key), key, i) end
+    end
+    if v == EX.MODE_DEALS then
+        each(function(row, _, i) EX.draw_deal_row(row, i) end)
+        return EX.foot(panel, EX.deals_footer())
+    elseif v == "contracts" then
+        each(function(row, _, i) EX.draw_fwd_row(row, i) end)
+        return EX.foot(panel, EX.deals_footer())
+    elseif v == "bonds" then
+        each(function(row, _, i) EX.draw_bond_row(row, i) end)
+        return EX.foot(panel, EX.bonds_footer())
+    elseif v == "index" then
+        return EX.foot(panel, EX.draw_funds(rows_holder))
+    elseif v == "orders" then
+        each(function(row, _, i) EX.draw_order_row(row, i) end)
+        return EX.foot(panel, "Set a new order beside a good's chart.",
+                       #EX.orders .. " of " .. EX.ORDER_MAX .. " orders standing")
+    elseif v == EX.MODE_LOG or v == EX.MODE_HELP then
+        local help = v == EX.MODE_HELP
+        local lines = help and EX.help_lines() or EX.log_lines()
+        each(function(row, _, i) EX.draw_line_row(row, lines[i]) end)
+        if help then return EX.foot(panel, EX.HELP_FOOT) end
+        return EX.foot(panel, "A refusal goes by what the other houses hold, not by the world's output.",
+                       #EX.LOG .. (#EX.LOG == 1 and " entry" or " entries"))
     end
 
-    -- THE BONDS PAGE, drawn like the contracts page.
-    if EX.on_bonds() then
-        for i, key in ipairs(EX.mode_instruments()) do
-            EX.draw_bond_row(EX.row(rows_holder, key), i)
-        end
-        local l1, l2 = EX.bonds_footer()
-        local bf1 = find_uicomponent(panel, "footer_text")
-        local bf2 = find_uicomponent(panel, "footer_text2")
-        if is_uicomponent(bf1) then bf1:SetStateText(fit(bf1, l1)) end
-        if is_uicomponent(bf2) then bf2:SetStateText(fit(bf2, l2)) end
-        return
-    end
-
-    -- THE FUNDS PAGE. The fund rows, then the selected fund's members - EX.draw_funds.
-    if EX.on_index() then
-        local l1, l2 = EX.draw_funds(rows_holder)
-        local xf1 = find_uicomponent(panel, "footer_text")
-        local xf2 = find_uicomponent(panel, "footer_text2")
-        if is_uicomponent(xf1) then xf1:SetStateText(fit(xf1, l1)) end
-        if is_uicomponent(xf2) then xf2:SetStateText(fit(xf2, l2)) end
-        return
-    end
-
-    if EX.mode == EX.MODE_LOG then
-        pcall(EX.log_scan)
-        local lines = EX.log_lines()
-        local i = 0
-        for _, res in ipairs(EX.mode_instruments()) do
-            local row = EX.row(rows_holder, res)
-            i = i + 1
-            if is_uicomponent(row) then
-                local line = lines[i]
-                row:SetVisible(line ~= nil)
-                if line then
-                    set_text(row, "row_name", line[1])
-                    set_text(row, "row_trend", line[2])
-                    -- THE ICON BELONGS TO THE LINE, NOT THE ROW. Rows are created one per
-                    -- instrument with that instrument's icon baked in, and this view writes
-                    -- line i into row i, so it repaints. A line with no instrument (a market
-                    -- closure) hides the cell rather than keeping another commodity's picture.
-                    local ic = find_uicomponent(row, "icon")
-                    if is_uicomponent(ic) then
-                        local path = line[3] ~= "" and EX.icon(line[3]) or nil
-                        if path then ic:SetImagePath(path, 0) end
-                        ic:SetVisible(path ~= nil)
-                    end
-                end
-            end
-        end
-        local lf1 = find_uicomponent(panel, "footer_text")
-        local lf2 = find_uicomponent(panel, "footer_text2")
-        if is_uicomponent(lf1) then
-            lf1:SetStateText(fit(lf1, #EX.LOG .. " recorded events, newest first. Scroll the "
-                .. "list for older ones."))
-        end
-        if is_uicomponent(lf2) then
-            lf2:SetStateText(fit(lf2, "Refusal depends on rival holdings (who holds the goods), "
-                .. "not the Output column, which is what the map produces."))
-        end
-        return
-    end
-
-    if EX.mode == EX.MODE_INTRO then
-        EX.draw_intro(panel, rows_holder)
-        return
-    end
-
-    if EX.mode == EX.MODE_HELP then
-        local i = 0
-        local lines = EX.help_lines()
-        for _, res in ipairs(EX.mode_instruments()) do
-            local row = EX.row(rows_holder, res)
-            i = i + 1
-            if is_uicomponent(row) then
-                local line = lines[i]
-                -- A SPARE ROW IS HIDDEN, NOT BLANKED. EX.layout hides CELLS; the row itself
-                -- still draws its divider, so a blanked row leaves a ruled empty band under
-                -- the last line of the guide.
-                row:SetVisible(line ~= nil)
-                if line then
-                    set_text(row, "row_name", line[1])
-                    set_text(row, "row_trend", line[2])
-                end
-            end
-        end
-        local hf1 = find_uicomponent(panel, "footer_text")
-        local hf2 = find_uicomponent(panel, "footer_text2")
-        if is_uicomponent(hf1) then hf1:SetStateText(fit(hf1, EX.HELP_FOOT1)) end
-        if is_uicomponent(hf2) then hf2:SetStateText(fit(hf2, EX.HELP_FOOT2)) end
-        return
-    end
-
-    -- ONE STANCE VECTOR FOR THE WHOLE REFRESH, and freed at the bottom of this function. Every
-    -- row below asks EX.hostility four times (buy_price, sell_price, buy_tip, sell_tip), and
-    -- unheld each ask re-walks the guild calling treaty_tier and standing_of per member.
-    -- OPENED HERE, after the early returns above, so the guide branch cannot leave a hold
-    -- standing. See EX.hold_guild for the measured numbers.
-    EX.hold_guild()
-
-    -- THIS MODE'S INSTRUMENTS ONLY. EX.layout has already hidden every other row, and a
-    -- commodity key fed through the houses branch draws a Seat of "horde" beside a live Buy
-    -- button (cm:get_faction on a commodity key answers false, so EX.holds_capital returns nil).
-    for _, res in ipairs(EX.mode_instruments()) do
-        local row = EX.row(rows_holder, res)
-        if is_uicomponent(row) then
-            set_text(row, "row_name", EX.display(res))
-            -- REPAINTED EVERY REFRESH, not just at build. The log view borrows these rows and
-            -- overwrites their icons, so setting it from the row's OWN instrument here keeps
-            -- the log's repaint local to the log.
-            local ic = find_uicomponent(row, "icon")
-            if is_uicomponent(ic) then
-                local path = EX.icon(res)
-                if path then ic:SetImagePath(path, 0) end
-                ic:SetVisible(path ~= nil)
-            end
-            -- World output per turn, the number this commodity's price is derived from.
-            -- Layer 2 has no map supply signal at all, so it shows a dash, not a false zero.
-            local sup = (EX.supply or {})[res]
-            if offer then
-                -- The offerings view reuses every cell for a different number: row_supply is
-                -- what you HOLD, row_price is what the altar takes, row_trend is what the patron
-                -- gives back. EX.offer_cells decides all of it, the tithe and the button too.
-                EX.draw_offer_row(row, res)
-            elseif stats then
-                set_text(row, "row_supply", sup and tostring(sup) or "-")
-                local holder, held = EX.top_holder(res)
-                set_text(row, "row_trend", EX.faction_display(holder))
-                if holder and sup and sup > 0 then
-                    set_text(row, "row_price",
-                             string.format("%d%%", math.floor(held * 100 / sup + 0.5)))
-                else
-                    set_text(row, "row_price", "-")
-                end
-                local prem = EX.premium(res)
-                set_text(row, "row_hold", prem and string.format("%+.1f%%", prem) or "-")
-            elseif houses then
-                -- THE HOUSES VIEW. row_sell carries the dividend and row_supply carries the
-                -- seat state - see EX.PANEL_LAYOUT_HOUSES for the column shapes this text has
-                -- to fit, and EX.HEADERS.houses, which is what relabels the two headers above
-                -- them to "Div" and "Seat".
-                --
-                -- ONLY HOUSES REACH THIS BRANCH: EX.mode_instruments() gives this view the
-                -- discovered house list and nothing else.
-                set_text(row, "row_name", EX.faction_display(res))
-                -- THE WHOLE CLICK, not one lot of it. EX.trade moves EX.amount lots, so a
-                -- button that still reads "Buy 10" at x5 understates what pressing it does by
-                -- a factor of five - and this is the only place on the panel where the units
-                -- are unambiguous, because a row is one instrument with one lot size.
-                local lot = EX.lot(res) * EX.clamp_lots(EX.amount)
-                local bb = find_uicomponent(row, "btn_buy")
-                local bs = find_uicomponent(row, "btn_sell")
-                -- house_gone AS WELL AS is_delisted. A house killed during the player's own
-                -- turn is not settled until the next FactionTurnStart, so for the rest of that
-                -- turn is_delisted is still false while EX.apply_trade_held already refuses it.
-                if EX.is_delisted(res) or EX.house_gone(res) then
-                    -- A DELISTED ROW STAYS ON SCREEN rather than vanishing: a row that
-                    -- disappears takes the player's memory of what happened with it. Its buttons
-                    -- are DISABLED, NOT HIDDEN, AND THE TOOLTIP SAYS WHY, since EX.apply_trade_held
-                    -- refuses them with only a log line (the standard EX.gate_button sets).
-                    set_text(row, "row_price", "-")
-                    set_text(row, "row_sell", "-")
-                    set_text(row, "row_supply", "gone")
-                    -- AND THE TREND. A dead house sits on the ladder floor, so its arrow would
-                    -- read a red "Lo" beside a price of "-".
-                    set_text(row, "row_trend", "-")
-                    set_text(row, "btn_buy", "Delisted")
-                    set_text(row, "btn_sell", "Delisted")
-                    EX.set_off(bb, true)
-                    EX.set_off(bs, true)
-                    set_tip(bb, "This house is gone. Its shares settled once and the row is frozen.")
-                    set_tip(bs, "This house is gone. Its shares settled once and the row is frozen.")
-                else
-                    -- buy_price, NOT price - the Buy column must draw what EX.trade charges.
-                    set_text(row, "row_price", tostring(EX.buy_price(res)))
-                    set_text(row, "row_sell", "+" .. EX.dividend(res))
-                    -- THREE STATES, NOT TWO. true/false/nil out of EX.holds_capital are held,
-                    -- LOST and "no capital to lose" respectively - collapsing nil into false
-                    -- would read every CHARACTER_BOUND_HORDE house as LOST forever.
-                    local seat = EX.holds_capital(cm:get_faction(res))
-                    set_text(row, "row_supply",
-                             seat == nil and "horde" or (seat and "held" or "LOST"))
-                    local held = EX.held(res)
-                    local htxt = tostring(held)
-                    local div_total = EX.dividend(res) * held
-                    if div_total > 0 then htxt = htxt .. "  +" .. div_total .. "g" end
-                    set_text(row, "row_hold", htxt)
-                    -- THE WAR LOCK REACHES PAPER TOO. EX.trade guards on EX.blocked with no
-                    -- is_house exemption, so a share buy IS refused while the market is shut,
-                    -- and the button has to say so.
-                    --
-                    -- Houses are exempt from hostility and from refusal (EX.refused_by and
-                    -- EX.hostility both return early on is_house), so the only reason that can
-                    -- land here is the war lock - but it is read through EX.buy_refusal rather
-                    -- than EX.market_closed so this row can never disagree with the commodity
-                    -- rows about what is wrong.
-                    local why, why_label = EX.buy_refusal(res)
-                    if not why then why, why_label = EX.gold_short(EX.buy_price(res)) end
-                    set_text(row, "btn_buy", why_label or ("Buy " .. lot))
-                    set_text(row, "btn_sell", "Sell " .. lot)
-                    EX.set_off(bb, why ~= nil)
-                    set_tip(bb, why or EX.TIP_BUY)
-                    -- SELLING STAYS OPEN, on paper as on commodities - to anyone holding a lot.
-                    EX.draw_sell(bs, res)
-                    set_text(row, "row_trend", EX.trend_arrow(res))
-                end
-            elseif orders then
-                -- THE ORDER THIS ROW NAMES, straight off the synthetic "ordN" key
-                -- EX.mode_instruments handed out - res here is "ord1"/"ord2"/... and NOT a
-                -- resource, so o.res (never res) is what EX.display/EX.icon/EX.price are
-                -- asked about below. Same index arithmetic EX.order_of_row uses for the
-                -- Cancel click, so the row's text and its click agree about which order they
-                -- mean even when two orders share an instrument (a ladder).
-                local n = tonumber(string.match(res, "^ord(%d+)$"))
-                local o = n and EX.orders[n]
-                if o then
-                    set_text(row, "row_name", EX.display(o.res))
-                    -- REPAINTED FROM THE ORDER'S OWN RESOURCE, not the row's - the generic
-                    -- icon write a few lines up this loop used res ("ord1") and found
-                    -- nothing in EX.INFO, so it already hid this cell once this refresh.
-                    local ic = find_uicomponent(row, "icon")
-                    if is_uicomponent(ic) then
-                        local path = EX.icon(o.res)
-                        if path then ic:SetImagePath(path, 0) end
-                        ic:SetVisible(path ~= nil)
-                    end
-                    set_text(row, "row_trend", EX.order_text(o))
-                    -- THE SIDE'S OWN PRICE, not the mid. The column is headed "Now" and a
-                    -- sell order's row must not quote what a buyer would pay - same reason
-                    -- EX.order_text goes through EX.order_price.
-                    set_text(row, "row_price", tostring(
-                        (o.side == "b") and EX.buy_price(o.res) or EX.sell_price(o.res)))
-                    -- BOTH STATES, via set_text: btn_buy is in EX.TWO_STATE_CELLS. A plain
-                    -- SetStateText would leave the hover state showing whatever this physical
-                    -- row last drew as a commodity or a house.
-                    set_text(row, "btn_buy", "Cancel")
-                    -- ITS OWN TOOLTIP. Unwritten, the row file's static "Buy a lot" would show.
-                    set_tip(find_uicomponent(row, "btn_buy"), EX.TIP_CANCEL)
-                end
-            else
-                set_text(row, "row_supply", sup and tostring(sup) or "-")
-                -- THE WHOLE CLICK, not one lot of it. EX.trade moves EX.amount lots, so a
-                -- button that still reads "Buy 10" at x5 understates what pressing it does by
-                -- a factor of five - and this is the only place on the panel where the units
-                -- are unambiguous, because a row is one instrument with one lot size.
-                local lot = EX.lot(res) * EX.clamp_lots(EX.amount)
-                -- NO HOUSE REACHES THIS BRANCH. EX.mode_instruments() gives the trade, stats and
-                -- offerings views commodities and layer 2 only; the Houses view carries the
-                -- delisted-house case.
-                local bb = find_uicomponent(row, "btn_buy")
-                local bs = find_uicomponent(row, "btn_sell")
-                -- WHY THE BUY IS DEAD, OR NIL. Both reasons - nothing on the map produces it,
-                -- and a house refusing you or the war lock - come back through one call, so
-                -- the price cell, the label, the disabled flag and the tooltip cannot disagree.
-                local why, why_label = EX.buy_refusal(res)
-                -- A refused buy shows "-": the price there is the MULT_MAX clamp, not a price
-                -- anyone would sell at.
-                -- buy_price, NOT price - the Buy column must draw what EX.trade charges.
-                set_text(row, "row_price", why and "-" or EX.price_cell(res, true))
-                -- THE SELL PRICE IS SHOWN EVEN WHEN THE BUY PRICE IS NOT: a position carried in
-                -- from an older save has to be closable.
-                set_text(row, "row_sell", EX.price_cell(res, false))
-                -- PER-ROW, ON TOP OF THE STATIC COLUMN TIP set_tip already carries from
-                -- EX.apply_tips. Rebuilt every refresh so a trade or a treaty that moves the
-                -- hostility markup is reflected without waiting for a mode switch.
-                set_tip(find_uicomponent(row, "row_price"), EX.buy_tip(res))
-                set_tip(find_uicomponent(row, "row_sell"), EX.sell_tip(res))
-                set_tip(find_uicomponent(row, "row_hold"), EX.hold_tip(res))
-                set_text(row, "row_trend", EX.trend_arrow(res))
-                -- HOLDING AND ITS RENT IN ONE CELL, because they are one decision. Green means
-                -- the pile is big enough to be granting a standing bonus - the bundle itself
-                -- says which and how much, under Faction Effects, so the cell only has to say
-                -- that there IS one. Layer 2 is excluded from both: it pays no rent and has no
-                -- warehouse bundle, so colouring it green would promise a bonus that does not
-                -- exist.
-                local held = EX.held(res)
-                local htxt = tostring(held)
-                if not EX.is_layer2(res) and EX.stock_tier(held) > 0 then
-                    htxt = "[[col:green]]" .. htxt .. "[[/col]]"
-                end
-                local carry = EX.carry_cost(res)
-                if carry > 0 then htxt = htxt .. "  -" .. carry .. "g" end
-                set_text(row, "row_hold", htxt)
-                -- The label comes from EX.buy_refusal beside the reason string, so "Closed"
-                -- can never sit on a row whose tooltip says a house refused it.
-                set_text(row, "btn_buy", why_label or ("Buy " .. lot))
-                set_text(row, "btn_sell", "Sell " .. lot)
-                -- DISABLED, NOT HIDDEN, AND THE TOOLTIP SAYS WHY (see EX.buy_refusal).
-                --
-                -- WRITTEN BOTH WAYS ON EVERY REFRESH. A refusal lifts when the standing mends,
-                -- when a treaty is signed or when the house's book sells down on its own, and
-                -- a button still carrying last turn's reason is wrong the other way. SELL IS
-                -- NEVER REFUSED: refusal and the war lock are buy-side only, and the one thing
-                -- that greys Sell is holding less than a lot to sell.
-                if is_uicomponent(bb) then
-                    EX.set_off(bb, why ~= nil)
-                    set_tip(bb, why or EX.TIP_BUY)
-                end
-                EX.draw_sell(bs, res)
-            end
-            if not offer then EX.draw_spark(row, res) end
-        end
-    end
-
-    -- TWO LINES, and every string routed through fit(): one line needed 1333px of an 880px box.
-    -- Split by meaning: line 1 is your position, line 2 is the world.
-    local footer = find_uicomponent(panel, "footer_text")
-    local footer2 = find_uicomponent(panel, "footer_text2")
-    local l1, l2 = "", ""
-    if offer then
-        l1, l2 = EX.offer_footer()
-    elseif stats then
-        -- THE BOX IS 880px AND THE FONT IS ~6.7px/char, so a static footer line has a hard ceiling
-        -- near 131 characters. fit() is the net for unbounded footers; a line made only of literals
-        -- should never reach it. check_footer_literals() pins both of these.
-        l1 = "Price rises with scarcity and concentration: what one faction "
-             .. "controls costs more than the same regions spread wide."
-        l2 = "Share is the largest producer's portion of world output; the premium is what "
-             .. "that concentration adds to the price."
-    elseif houses then
-        -- ITS OWN BRANCH: the trade footer's rent and goods appetite mean nothing on a view that
-        -- trades neither, and the dividend total has to appear somewhere the player looks.
-        --
-        -- Line 1 is bounded by construction: at most three short numbers (treasury, worth,
-        -- dividends). Line 2 is
-        -- EX.guild_summary(), held to two clauses by check_footer_bounds().
-        l1 = "Treasury: " .. tostring(faction and faction:treasury() or 0)
-        -- THE SAME NUMBER AS THE TRADE FOOTER, deliberately: it is the whole position, goods and
-        -- paper together. One label must mean one number on every view.
-        local worth = EX.holdings_value()
-        if worth > 0 then l1 = l1 .. "  Worth: " .. worth .. "g" end
+    local l1, l2
+    if v == EX.MODE_OFFER then
+        EX.draw_tithe(panel)
+        each(EX.draw_offer_row)
+        l1 = EX.offer_footer()
+    elseif v == EX.MODE_STATS then
+        each(EX.draw_stats_row)
+        l1 = "One faction holding most of a good makes it cost more than if many factions made it."
+    elseif v == EX.MODE_HOUSES then
+        each(EX.draw_house_row)
         local div = EX.dividend_total()
-        if div > 0 then l1 = l1 .. "  Dividends: +" .. div .. "g per turn" end
-        l2 = EX.guild_summary()
-    elseif faction then
-        l1 = "Treasury: " .. tostring(faction:treasury())
-        -- WHAT THE POSITION IS WORTH, beside what it costs to keep: rent without a value is a bill
-        -- with no asset behind it.
-        local worth = EX.holdings_value()
-        if worth > 0 then l1 = l1 .. "  Worth: " .. worth .. "g" end
-        -- THE ONLY PLACE THE RENT IS EXPLAINED. EX.charge_carry is a direct treasury debit
+        EX.draw_chips(panel, {
+            { "ui/skins/default/icon_treasury.png", "Treasury", EX.comma(EX.treasury()) },
+            -- THE SAME NUMBER AS THE TRADE PAGE'S, deliberately: it is the whole position, goods and
+            -- paper together. One label must mean one number on every view.
+            { EX.art("cargo"), "Goods and shares", EX.comma(EX.holdings_value()) },
+            { "ui/skins/default/icon_income.png", "Dividends each turn", div > 0 and good("+" .. EX.comma(div)) or "0" },
+            { EX.art("office"), "Houses trading", tostring(#EX.guild()) },
+        })
+        l1 = foot_fit(panel, EX.guild_summary)
+    else
+        EX.charts = EX.chart_page_index() ~= nil
+        each(EX.draw_trade_row)
+        -- THE ONLY PLACE THE RENT IS TOTALLED. EX.charge_carry is a direct treasury debit
         -- rather than an effect bundle, so it does not appear as a line item in CA's income
         -- breakdown - if this is ever removed, the gold leaves with no stated cause.
         local carry = EX.carry_total()
-        -- "Rent", not "Warehousing", and the Held header says "Held / rent" for the same reason:
-        -- one number must not have two names on one panel.
-        if carry > 0 then l1 = l1 .. "  Rent: -" .. carry .. "g" end
-        l2 = EX.appetite_summary()
-        -- SHAKEN GOES ON LINE 1, not beside the appetite: line 2 carries three clauses whose lists
-        -- grow, and line 1 is two short numbers with ~90 characters spare.
-        local shaken = EX.shock_summary()
-        if shaken then l1 = l1 .. "  " .. shaken end
-        -- AND THE CLOSURE, WHERE THE PLAYER ACTUALLY BUYS, or the Trade view says nothing while every
-        -- Buy on it refuses. It REPLACES line 2: a fourth appetite clause would overrun the box.
-        l2 = EX.closed_banner() or l2
-        -- THE EMPTY LEDGER. The world lines still apply on the orders page, but an empty ledger needs
-        -- a hint of what the page is for, so line 1 alone is replaced with the guide.
-        if orders and #EX.orders == 0 then
-            l1 = "No standing orders. Choose a commodity on the Trade list, then set one "
-                .. "on the ticket below."
+        EX.draw_chips(panel, {
+            { "ui/skins/default/icon_treasury.png", "Treasury", EX.comma(EX.treasury()) },
+            { EX.art("cargo"), "Goods and shares", EX.comma(EX.holdings_value()) },
+            { "ui/skins/default/icon_income.png", "Rent each turn", carry > 0 and bad("-" .. EX.comma(carry)) or "0" },
+            { EX.art("siege_attack"), "World at war", math.floor((EX.war_index or 0) * 100 + 0.5) .. "%" },
+        })
+        -- THE CLOSURE, WHERE THE PLAYER ACTUALLY BUYS, or the page says nothing while every
+        -- Buy on it refuses.
+        l1 = EX.closed_banner()
+        if not l1 then
+            l1 = foot_fit(panel, function(n)
+                local names, shaken = EX.appetite_names(n), EX.shock_summary(n)
+                return names .. ((shaken and names ~= "") and "  " or "") .. (shaken or "")
+            end)
         end
+        l2 = EX.chart_page_index() and "Click a good to see its chart." or nil
     end
-    if is_uicomponent(footer) then footer:SetStateText(fit(footer, l1)) end
-    if is_uicomponent(footer2) then footer2:SetStateText(fit(footer2, l2)) end
-    -- THE HOLD OPENED ABOVE THE ROW LOOP CLOSES HERE, on the one exit this function has past
-    -- that point. Nothing may read a stance after this: the next refresh builds a fresh vector.
-    EX.free_guild()
+    EX.foot(panel, l1, l2)
 end
 
--- THE OFFERINGS VIEW. btn_buy is reused as the Sacrifice button - a third button will not fit
--- (the trade row already ends 18px from the edge) and reusing the cell costs no new GUID,
--- imagepath or soundcategory. btn_sell and spark are absent from this table and are hidden by
--- EX.layout; an unplaced component keeps its last position and would sit over these columns.
+-- THE OFFERINGS VIEW. btn_buy is reused as the Sacrifice button. btn_sell and spark are absent from this table and are
+-- hidden by EX.layout; an unplaced component keeps its last position and would sit over these columns.
 EX.PANEL_LAYOUT_OFFER = {
-    { "title_text",    20,  14 },
-    { "hdr_name",      54,  50, 170 },
-    { "hdr_supply",   240,  50,  70 },
-    { "hdr_price",    326,  50,  70 },
-    { "hdr_trend",    412,  50, 250 },
-    { "hdr_hold",     678,  50,  90 },
-    { "rows_holder",   20,  78 },
-    -- BOTH FOOTERS KEEP THE FULL 880. They reach 118 characters at worst in a box that holds
-    -- ~131; the nav cluster gets its own strip below them.
-    { "footer_text",   20, 636 },
-    { "footer_text2",  20, 662 },
-    { "close_button", 876,  14 },
-    { "btn_help",     838,  14 },
-    -- THE NAV STRIP, 696..726 in a 736-tall panel. Right edge at 906, the same as
-    -- close_button's, so the two controls line up down the right-hand side. nav_page is
-    -- Center-aligned in its 44px box, so "1/4" and "4/4" do not shuffle sideways as you page.
-    { "derpy_chd_ex_tab_trade", 20, 698, 108 },
-    { "derpy_chd_ex_tab_stats", 136, 698, 108 },
-    { "derpy_chd_ex_tab_offer", 252, 698, 108 },
-    { "derpy_chd_ex_tab_houses", 368, 698, 108 },
-    { "derpy_chd_ex_tab_deals", 484, 698, 108 },
-    { "derpy_chd_ex_tab_log",   600, 698, 108 },
-    { "derpy_chd_ex_prev", 774, 696 },
-    { "nav_page",     816, 701,  44 },
-    { "derpy_chd_ex_mode", 876, 696 },
+    { "hdr_name",      281,  94, 180 },
+    { "hdr_trend",     472,  94, 260 },
+    { "hdr_supply",    742,  94,  60 },
+    { "hdr_price",     812,  94,  60 },
+    { "hdr_hold",      882,  94, 105 },
+    { "head_rule",     242, 119, 870 },
+    { "rows_holder",   242, 121 },
+}
+-- THE SAME PAGE WITH A TITHE DUE: the card, and everything else 74 lower.
+EX.PANEL_LAYOUT_TITHE = {
+    { "tithe_card",    242,  94, 888 },
+    { "tithe_icon",    256, 106 },
+    { "tithe_head",    308, 100, 650 },
+    { "tithe_line",    308, 126, 650 },
+    { "btn_tithe",     972, 108, 142 },
+    { "hdr_name",      281, 168, 180 },
+    { "hdr_trend",     472, 168, 260 },
+    { "hdr_supply",    742, 168,  60 },
+    { "hdr_price",     812, 168,  60 },
+    { "hdr_hold",      882, 168, 105 },
+    { "head_rule",     242, 193, 870 },
+    { "rows_holder",   242, 195 },
 }
 EX.ROW_LAYOUT_OFFER = {
-    { "divider",      6, 26 },
-    { "icon",         6,  2 },
-    { "row_name",    34,  5, 170 },
-    { "row_supply", 220,  5,  70 },
-    { "row_price",  306,  5,  70 },
-    { "row_trend",  392,  5, 250 },
-    { "row_hold",   658,  5,  90 },
-    { "btn_buy",    762,  1 },
+    { "band",         0,  0, 870 },
+    { "divider",      0, 27, 870 },
+    { "icon",         8,  2 },
+    { "row_name",    39,  4, 180 },
+    { "row_trend",  230,  4, 260 },
+    { "row_supply", 500,  4,  60 },
+    { "row_price",  570,  4,  60 },
+    { "row_hold",   640,  4, 105 },
+    { "btn_buy",    763,  0,  99 },
 }
 
 -- THE HOUSES VIEW. Same components, different places, different widths, different text.
 --   row_price  share price, per LOT   row_sell   dividend per SHARE per turn
---   row_supply seat: held / LOST / horde   row_hold   shares held, and this house's dividend
+--   row_supply its capital: Held / Lost / Horde   row_hold   shares held   row_rent   what they pay
 --
 -- KNOWN TRADE-OFF, ACCEPTED: row_sell carries the dividend, so this view shows no sell price.
 -- It is 10% under Buy as everywhere else, the Sell button's tooltip names it, and the guide
--- has a line for it. The row cannot take a tenth cell - see EX.PANEL_LAYOUT.
---
--- EVERY OFFSET MIRRORS EX.PANEL_LAYOUT / EX.ROW_LAYOUT EXACTLY - this view has the slack for
--- it (up to EX.MAX_ROWS rows against the trade view's 19). The header set is the trade view's,
--- unmoved and unresized; only EX.HEADERS.houses relabels hdr_sell to "Div" and hdr_supply to
--- "Seat", the same way the Stats view relabels hdr_price to "Share".
+-- has a line for it.
 EX.PANEL_LAYOUT_HOUSES = {
-    { "title_text",    20,  14 },
-    { "hdr_name",      54,  50, 184 },
-    { "hdr_price",    242,  50,  52 },
-    { "hdr_sell",     298,  50,  38 },
-    -- 12px TO hdr_trend AND NOT ONE LESS. Seat's label fills its box and hdr_trend is
-    -- LEFT-aligned, so the box gap IS the text gap.
-    { "hdr_supply",   340,  50,  54 },
-    -- 46 AND NOT 30, unlike the row cell below it: the header says "Trend", the row cell says
-    -- "^". Narrowed to the column, it draws "Tr...".
-    { "hdr_trend",    406,  50,  46 },
-    { "hdr_spark",    470,  50, 108 },
-    { "hdr_hold",     580,  50,  88 },
-    -- THE AMOUNT CLUSTER, in the 232px the header row leaves right of hdr_hold (which ends at
-    -- 668) - directly above the rows' own Buy and Sell columns at 654 and 762, because that is
-    -- what it governs.
-    { "btn_amt_down", 676,  46,  26 },
-    { "btn_amount",   706,  46, 130 },
-    { "btn_amt_up",   840,  46,  26 },
-    { "rows_holder",   20,  78 },
-    -- BOTH FOOTERS KEEP THE FULL 880. They reach 118 characters at worst in a box that holds
-    -- ~131; the nav cluster gets its own strip below them.
-    { "footer_text",   20, 636 },
-    { "footer_text2",  20, 662 },
-    { "close_button", 876,  14 },
-    { "btn_help",     838,  14 },
-    -- THE SUB-TABS, the tab strip's 108 on 116 in the title bar: after title_text's 400px box
-    -- (ends 420), clear of btn_help at 838, and above the amount cluster at 46.
-    { "derpy_chd_ex_sub_1", 484,  16, 108 },
-    { "derpy_chd_ex_sub_2", 600,  16, 108 },
-    { "derpy_chd_ex_sub_3", 716,  16, 108 },
-    -- THE NAV STRIP, 696..726 in a 736-tall panel. Right edge at 906, the same as
-    -- close_button's, so the two controls line up down the right-hand side. nav_page is
-    -- Center-aligned in its 44px box, so "1/4" and "4/4" do not shuffle sideways as you page.
-    { "derpy_chd_ex_tab_trade", 20, 698, 108 },
-    { "derpy_chd_ex_tab_stats", 136, 698, 108 },
-    { "derpy_chd_ex_tab_offer", 252, 698, 108 },
-    { "derpy_chd_ex_tab_houses", 368, 698, 108 },
-    { "derpy_chd_ex_tab_deals", 484, 698, 108 },
-    { "derpy_chd_ex_tab_log",   600, 698, 108 },
-    { "derpy_chd_ex_prev", 774, 696 },
-    { "nav_page",     816, 701,  44 },
-    { "derpy_chd_ex_mode", 876, 696 },
+    { "title_text",    244,  14, 514 },
+    { "sub_title",     244,  51, 514 },
+    { "derpy_chd_ex_sub_1", 768, 24, 100 },
+    { "derpy_chd_ex_sub_2", 872, 24, 100 },
+    { "derpy_chd_ex_sub_3", 976, 24, 100 },
+    { "sub_on",        768,  24, 100 },
+    { "chip_1",        242,  94, 215 }, { "chip_1_icon",   255, 107 },
+    { "chip_1_head",   290,  99, 159 }, { "chip_1_val",    290, 118, 159 },
+    { "chip_2",        466,  94, 215 }, { "chip_2_icon",   479, 107 },
+    { "chip_2_head",   514,  99, 159 }, { "chip_2_val",    514, 118, 159 },
+    { "chip_3",        690,  94, 215 }, { "chip_3_icon",   703, 107 },
+    { "chip_3_head",   738,  99, 159 }, { "chip_3_val",    738, 118, 159 },
+    { "chip_4",        914,  94, 215 }, { "chip_4_icon",   927, 107 },
+    { "chip_4_head",   962,  99, 159 }, { "chip_4_val",    962, 118, 159 },
+    { "hdr_name",      286, 155, 176 },
+    { "hdr_supply",    464, 155,  52 },
+    { "hdr_spark",     528, 155, 100 },
+    { "hdr_price",     644, 155,  54 },
+    { "hdr_sell",      702, 155,  66 },
+    { "hdr_hold",      770, 155,  50 },
+    { "hdr_rent",      822, 155,  72 },
+    { "btn_amt_down",  902, 151,  30 },
+    { "btn_amount",    934, 151, 138 },
+    { "btn_amt_up",   1074, 151,  30 },
+    { "head_rule",     242, 180, 870 },
+    { "rows_holder",   242, 181 },
 }
--- x offsets are the panel's minus the 20px rows_holder inset, exactly as EX.ROW_LAYOUT is to
--- EX.PANEL_LAYOUT. Same COMPONENTS as the trade row, but NOT the same widths.
---
--- THE NAME COLUMN IS 184, NOT THE TRADE ROW'S 140: a faction name is not a commodity name.
 -- Measured with TextDimensionsForText, the widest house name needs 177px ("Slaves of the
--- Black Dwarf"), and fit() silently ellipsises anything over the box.
---
--- The 44px comes off Div and Seat, which print "+4" and "held". Everything still lands clear
--- of spark at 450: name ends 218, trend ends 424.
+-- Black Dwarf"), and set_text cuts nothing: a name over its box is clipped.
 EX.ROW_LAYOUT_HOUSES = {
-    { "divider",      6, 26 },
-    { "icon",         6,  2 },
-    { "row_name",    34,  5, 184 },
-    { "row_price",  222,  5,  52 },
-    { "row_sell",   278,  5,  38 },
-    { "row_supply", 320,  5,  64 },
-    { "row_trend",  386,  5,  30 },
-    { "spark",      450,  1 },
-    { "row_hold",   560,  5,  88 },
-    { "btn_buy",    654,  1 },
-    { "btn_sell",   762,  1 },
+    { "band",         0,  0, 870 },
+    { "divider",      0, 33, 870 },
+    { "icon",        10,  5 },
+    { "row_name",    44,  7, 176 },
+    { "row_supply", 222,  7,  52 },
+    { "spark",      286,  7 },
+    { "row_trend",  384,  7,  24 },
+    { "row_arrow",  386,  8 },
+    { "row_price",  402,  7,  54 },
+    { "row_sell",   460,  7,  66 },
+    { "row_hold",   528,  7,  50 },
+    { "row_rent",   580,  7,  72 },
+    { "btn_buy",    660,  3,  99 },
+    { "btn_sell",   763,  3,  99 },
 }
 
--- HOW MANY PAGES THE VIEW ON SCREEN HAS, and which one is showing. Every view answers, so
--- the counter and the arrows read one pair of numbers instead of branching per view.
-function EX.page_count()
-    if EX.mode == EX.MODE_HELP then return #EX.HELP_PAGES end
-    -- THE LISTS SCROLL (EX.scrolls), so Stats, Offerings, Houses and the log have one page.
-    -- DEALS HAS NO BRANCH: its two pages are sub-tabs, one page each.
-    return 1
-end
-function EX.page_index()
-    if EX.mode == EX.MODE_HELP then return EX.help_page end
-    return 1
-end
-
-function EX.nav_label()
-    return EX.page_index() .. "/" .. EX.page_count()
-end
-
--- ONE PAGE EITHER WAY, WITHIN THE VIEW ON SCREEN. Each view has its own tab, so the arrows
--- page within it rather than cycle views.
---
--- -1 then +1 around the modulo, so a step back from page 1 wraps to the last page instead of
--- falling off the front. Lua indexes from 1 and % never returns a negative here.
-function EX.step_page(delta)
-    local n = EX.page_count()
-    if n < 2 then return end          -- one page: nothing to move, and the arrows are greyed
-    local at = ((EX.page_index() - 1 + delta) % n) + 1
-    if EX.mode == EX.MODE_HELP then
-        EX.help_page = at
-    end
-    EX.layout()
-    EX.refresh_panel()   -- NOT EX.refresh: the function is EX.refresh_panel
-end
-
--- WHICH ARROW GOES WHICH WAY, out here rather than inline at the click site: the listener
--- lives inside EX.init, out of the harness's reach, and inlined there a swapped pair passed
--- every check.
-function EX.nav_click(name)
-    EX.step_page(name == EX.MODE_PREV and -1 or 1)
-end
+-- THE FUNDS: a card a fund, then a heading and a row a member.
+EX.PANEL_LAYOUT_INDEX = {
+    { "title_text",    244,  14, 514 },
+    { "sub_title",     244,  51, 514 },
+    { "derpy_chd_ex_sub_1", 768, 24, 100 },
+    { "derpy_chd_ex_sub_2", 872, 24, 100 },
+    { "derpy_chd_ex_sub_3", 976, 24, 100 },
+    { "sub_on",        768,  24, 100 },
+    { "hdr_name",      244,  94, 300 },
+    { "btn_amt_down",  902,  90,  30 },
+    { "btn_amount",    934,  90, 138 },
+    { "btn_amt_up",   1074,  90,  30 },
+    { "head_rule",     242, 119, 870 },
+    { "rows_holder",   242, 121 },
+}
+EX.ROW_LAYOUT_FUND = {
+    { "band",         0,  0, 870 },
+    { "divider",      0, 55, 870 },
+    { "icon",        12, 10 },
+    { "row_name",    64,  6, 264 },
+    { "row_trend",   64, 30, 264 },
+    { "lab_price",  330,  7,  90 },
+    { "row_price",  330, 27,  90 },
+    { "lab_sell",   430,  7,  90 },
+    { "row_sell",   430, 27,  90 },
+    { "lab_hold",   530,  7, 100 },
+    { "row_hold",   530, 27, 100 },
+    { "btn_buy",    660, 11,  99 },
+    { "btn_sell",   763, 11,  99 },
+}
+EX.ROW_LAYOUT_MEMBER = {
+    { "band",         0,  0, 870 },
+    { "divider",      0, 33, 870 },
+    { "icon",        10,  5 },
+    { "row_name",    44,  7, 240 },
+    { "row_supply", 330,  4, 130 },
+    { "bar_bg",     360, 27, 100 },
+    { "bar_a",      360, 27, 100 },
+    { "row_price",  480,  7,  70 },
+    { "row_sell",   560,  7,  80 },
+    { "spark",      690,  7 },
+}
 
 -- A TAB CLICK. Returns the mode the component selects, or nil if it is not one of ours - so
 -- the listener's filter and its handler read the same function and cannot disagree about
@@ -11549,10 +11235,7 @@ function EX.tab_mode(name)
     return nil
 end
 
--- THE SUB-TABS. Seven top-level tabs do not fit the strip, so the title bar holds the second
--- level; the arrows page only the section on screen.
---
--- A SLOT CLICK, the listener's filter and its handler both - EX.tab_mode's rule.
+-- A SECTION'S CLICK, the listener's filter and its handler both - EX.tab_mode's rule.
 function EX.sub_slot(name)
     for i = 1, EX.SUB_SLOTS do
         if name == EX.sub_name(i) then return i end
@@ -11561,7 +11244,7 @@ function EX.sub_slot(name)
 end
 
 -- EACH VIEW'S SECTIONS: the EX.view() it lands on, the label, and the tooltip's line. The
--- first is the view's own list, so the labels match the title's ": Houses" / ": Deals".
+-- first is the view's own list.
 EX.SECTIONS = {
     -- TRADE'S SECTIONS. The keys are EX.trade_pages()' own, so a click finds its page by name
     -- whatever the switches say.
@@ -11604,7 +11287,7 @@ function EX.section_locked(v)
     if v == "contracts" and #EX.deals_pages() < 2 then
         return "Contracts are switched off in this campaign's settings."
     end
-    if v == "chart" and not EX.feature("deep_history") then
+    if v == "chart" and not EX.chart_page_index() then
         return "The price chart is switched off in this campaign's settings."
     end
     if v == "orders" and not EX.feature("orders") then
@@ -11613,9 +11296,8 @@ function EX.section_locked(v)
     return nil
 end
 
--- THE SECTION ON SCREEN IS A NO-OP, not a reset to its first page: its button is greyed, and
--- a click that still arrives must not throw a player off page 2 of the list. The sort goes,
--- as it does on a tab click - it belongs to one view's columns.
+-- THE SECTION ON SCREEN IS A NO-OP: a click on it must not throw a player back to the top of the
+-- list. The sort goes, as it does on a tab click - it belongs to one view's columns.
 function EX.sub_click(i)
     local s = (EX.sections() or {})[i]
     if not s or s[1] == EX.section_on() or EX.section_locked(s[1]) then return end
@@ -11637,23 +11319,23 @@ function EX.sub_click(i)
     EX.refresh_panel()
 end
 
--- LABEL, GREY AND TOOLTIP PER SLOT, the tab strip's standard: the section on screen and a
--- locked one are greyed, a locked one says why. A slot the view has no section for is HIDDEN -
--- set_text shows what it writes, and the Deals layout places all three for the bonds page.
+-- LABEL, GREY AND TOOLTIP PER SLOT, the rail's standard: a locked section is greyed and says why, and the open one sits
+-- under a lit plate that carries its word. A slot the view has no section for is HIDDEN.
 function EX.draw_sections(panel)
-    local secs = EX.sections() or {}
-    local v = EX.section_on()
+    local secs, v = EX.sections() or {}, EX.section_on()
     for i = 1, EX.SUB_SLOTS do
-        local c = find_uicomponent(panel, EX.sub_name(i))
+        local c, s = find_uicomponent(panel, EX.sub_name(i)), secs[i]
         if is_uicomponent(c) then
-            local s = secs[i]
             if s then
+                local here, locked = s[1] == v, EX.section_locked(s[1])
                 set_text(panel, EX.sub_name(i), s[2])
-                local here = (s[1] == v)
-                local locked = EX.section_locked(s[1])
-                EX.set_off(c, here or locked ~= nil)
-                set_tip(c, locked or (here and "You are looking at this page.")
-                        or (s[2] .. "||" .. s[3]))
+                EX.set_off(c, locked ~= nil)
+                set_tip(c, locked or (here and "You are looking at this page.") or (s[2] .. "||" .. s[3]))
+                local on = find_uicomponent(panel, "sub_on")
+                if here and is_uicomponent(on) then
+                    on:MoveTo(c:Position())
+                    say(panel, "sub_on", s[2])
+                end
             else
                 c:SetVisible(false)
             end
@@ -11717,10 +11399,7 @@ function EX.set_mode(mode)
     -- one place both routes into a view meet. Without it a locked view opens on rows nothing
     -- ever wrote text for.
     if EX.tab_locked(mode) then return end
-    -- EVERY VIEW OPENS ON ITS FIRST PAGE. Persisting one would reopen the log three pages
-    -- back from the event the player clicked "Log" to read, and the guide on a page about a
-    -- system they have since switched off in MCT.
-    if mode == EX.MODE_HELP then EX.help_page = 1 end
+    -- EVERY VIEW OPENS ON ITS FIRST PAGE.
     if mode == EX.MODE_HOUSES then EX.house_page = 1 end
     -- Trade reopens on the list, not on whatever chart was last up.
     if mode == EX.MODE_TRADE then EX.trade_page = 1 end
@@ -11733,7 +11412,7 @@ function EX.set_mode(mode)
     EX.refresh_panel()
 end
 
--- IS IT THE PLAYER'S TURN? Prices settle at turn start, and the AI round is 920x736 of map the
+-- IS IT THE PLAYER'S TURN? Prices settle at turn start, and the AI round is 1148x736 of map the
 -- panel would sit on top of. EX.show(false) on FactionTurnEnd takes the panel away; this stops
 -- it coming straight back.
 --
@@ -11805,7 +11484,7 @@ function EX.show(visible)
     -- interactive with working children inside).
     --
     -- TIED TO VISIBILITY, IN THE ONE PLACE VISIBILITY CHANGES. Interactive-while-hidden would be a
-    -- 920x736 dead zone in the middle of the map; check_panel_blocks_map refuses a literal true
+    -- 1148x736 dead zone in the middle of the map; check_panel_blocks_map refuses a literal true
     -- here for that reason.
     panel:SetInteractive(visible)
 end
@@ -13027,12 +12706,12 @@ end
 
 -- THE SIZE IS ONLY SPOKEN WHEN THERE IS ONE. A ledger of "Buy x1 ..." on every row spends
 -- the reader's attention on a number that is the default; the row that is not one lot is the
--- row worth noticing. Fits the 320px row_trend cell either way.
+-- row worth noticing.
 function EX.order_text(o)
     return (o.side == "b" and "Buy" or "Sell")
         .. (((o.qty or 1) > 1) and (" x" .. tostring(o.qty)) or "")
         .. (o.cmp == "le" and " at or below " or " at or above ")
-        .. tostring(EX.order_price(o.res, o.side, o.rung)) .. "g"
+        .. EX.comma(EX.order_price(o.res, o.side, o.rung)) .. " gold"
 end
 
 -- WHY A FILL DID NOT HAPPEN, and whether the order survives it.
@@ -13253,12 +12932,15 @@ EX.MP_OPS.ord = function(arg)
         -- click on one. pcall as at every other EX.log_add site.
         pcall(function() EX.log_add(EX.log_subject(res), why) end)
     end
+    -- The click redrew before this landed. In singleplayer it redraws after.
+    if EX.is_mp() then EX.redraw() end
 end
 
 EX.MP_OPS.ordx = function(arg)
     local res, side, cmp, rung = EX.unpack_one(arg)
     if not res then return end
     EX.cancel_order(res, side, cmp, rung)
+    if EX.is_mp() then EX.redraw() end
 end
 
 -- THE DEAL, ACROSS THE WIRE. Everything a click can do to another player's gold goes through
@@ -13276,6 +12958,13 @@ end
 -- takes either - `EX.deals[tonumber(i) or 0]` - which is why nothing converts here.
 function EX.deal_send(i)
     EX.mp_send("deal", i)
+end
+
+function EX.redraw()
+    if is_uicomponent(EX.panel()) then
+        EX.layout()
+        EX.refresh_panel()
+    end
 end
 
 EX.MP_OPS.deal = function(arg)
@@ -14180,9 +13869,8 @@ end)
 -- `UIComponent(clicked:Parent())` walk that resolves every other click to a row; a branch
 -- after that walk would be unreachable from these clicks with every geometry check green.
 function EX.ticket_click(s)
-    -- THE SWITCH, FIRST. The ticket is placed by the chart page as well as the ledger, and the
-    -- chart page answers to deep_history, so with orders off the ticket can still be on screen.
-    -- EX.draw_ticket hides it; this is the half that holds if a click reaches here anyway, and
+    -- THE SWITCH, FIRST. The chart page stays with orders off. EX.draw_ticket hides the ticket
+    -- there; this is the half that holds if a click reaches here anyway, and
     -- EX.place_order_check is the half that holds for the model.
     if not EX.feature("orders") then return end
     local res = EX.selected
@@ -14190,10 +13878,10 @@ function EX.ticket_click(s)
     -- ANY EDIT TO THE TICKET CLEARS THE LAST REFUSAL: it described the order that was on
     -- screen when Place was pressed, and this click has just changed that order.
     EX.ord_refusal = nil
-    if s == "ord_side" then
-        EX.ord_side = (EX.ord_side == "b") and "s" or "b"
-    elseif s == "ord_cmp" then
-        EX.ord_cmp = (EX.ord_cmp == "le") and "ge" or "le"
+    if s == "ord_buy" or s == "ord_sell" then
+        EX.ord_side = (s == "ord_buy") and "b" or "s"
+    elseif s == "ord_le" or s == "ord_ge" then
+        EX.ord_cmp = (s == "ord_le") and "le" or "ge"
     elseif s == "ord_qty" then
         EX.cycle_amount()
     elseif s == "ord_qty_down" then
@@ -14296,10 +13984,8 @@ function EX.row_click(s, row_id)
         EX.selected = res
         -- A NEW SELECTION RETIRES THE LAST REFUSAL - it named a different instrument.
         EX.ord_refusal = nil
-        -- THE PAGE THE SELECTION IS FOR, NOT THE LITERAL 2: the chart when there is one, the
-        -- ticket's page otherwise. With deep_history off EX.chart_page_index returns nil, and
-        -- the click would leave the player on the list with no sign anything happened.
-        local cp = EX.selection_page_index()
+        -- THE CHART'S PAGE, NOT THE LITERAL 2: it goes with both its switches off.
+        local cp = EX.chart_page_index()
         if cp then EX.trade_page = cp end
         -- The ticket opens on this instrument's own current step.
         EX.ord_rung = EX.current[res] or EX.neutral_rung()
@@ -14372,26 +14058,6 @@ function EX.click_dispatch(context)
         return
     end
     if EX.sort_click(s) then return end
-    if s == EX.HELP_BTN then
-        -- A TOGGLE, and it returns you to the view you left. Sending the player back
-        -- to the trade view instead would lose their place every time they checked
-        -- what a column meant, which is the one moment they are already lost.
-        if EX.mode == EX.MODE_HELP then
-            EX.set_mode(EX.mode_before_help or EX.MODE_TRADE)
-        else
-            EX.mode_before_help = EX.mode
-            -- The guide opens on page 1 every time. Persisting the page would reopen on a page
-            -- about a system the player has since switched off in MCT. EX.help_page is view
-            -- state, never saved; see the note beside its declaration.
-            EX.help_page = 1
-            EX.set_mode(EX.MODE_HELP)
-        end
-        return
-    end
-    if s == EX.MODE_BTN or s == EX.MODE_PREV then
-        EX.nav_click(s)
-        return
-    end
     local sub = EX.sub_slot(s)
     if sub then
         EX.sub_click(sub)
@@ -14400,10 +14066,14 @@ function EX.click_dispatch(context)
     -- THE TICKET, ABOVE THE ROW WALK BELOW. These have no row parent (they are PANEL-LEVEL),
     -- so `UIComponent(clicked:Parent())` would resolve to the panel itself, not a row, and
     -- EX.row_click has no branch for that. The tail lives in EX.ticket_click.
-    if s == "ord_side" or s == "ord_cmp" or s == "ord_down"
-       or s == "ord_up" or s == "ord_place" or s == "ord_qty"
-       or s == "ord_qty_down" or s == "ord_qty_up" then
+    if EX.TICKET_BTNS[s] then
         EX.ticket_click(s)
+        return
+    end
+    -- THE TITHE'S CARD. EX.apply_offer pays the tithe when the good named is the one demanded.
+    if s == "btn_tithe" then
+        local t = EX.tithe()
+        if t then EX.offer(t.res) end
         return
     end
     -- THE LIST'S OWN AMOUNT BUTTON, not routed through EX.ticket_click: that function gates
@@ -14419,10 +14089,6 @@ function EX.click_dispatch(context)
     end
     local tab = EX.tab_mode(s)
     if tab then
-        -- LEAVING THE GUIDE BY TAB has to clear the return-to memory the help button
-        -- keeps, or the next press of "?" would toggle back to a view the player left
-        -- two tabs ago rather than the one they are looking at.
-        EX.mode_before_help = nil
         EX.set_mode(tab)
         return
     end
@@ -14902,7 +14568,7 @@ function EX.init()
             cm:callback(EX.recolour_finance, 0.2, "zharr_finance_colour_cb")
         end, true)
 
-    -- ENDING THE TURN CLOSES THE PANEL. Left open it sits over the whole AI round: 920x736
+    -- ENDING THE TURN CLOSES THE PANEL. Left open it sits over the whole AI round: 1148x736
     -- of interactive box (EX.show) between the player and every army that moves while they
     -- watch. FactionTurnEnd and not the end-turn button's ComponentLClickUp, because the
     -- keyboard shortcut ends the turn too and raises no click. CA's own ToZ script uses this
@@ -14924,17 +14590,15 @@ function EX.init()
     core:add_listener("zharr_exchange_click", "ComponentLClickUp",
         function(context)
             local s = context.string
-            return s == EX.BUTTON or s == "close_button" or s == EX.MODE_BTN
-                or s == EX.MODE_PREV or EX.tab_mode(s) ~= nil or EX.sub_slot(s) ~= nil
-                or s == EX.HELP_BTN or s == "btn_buy" or s == "btn_sell"
+            return s == EX.BUTTON or s == "close_button"
+                or EX.tab_mode(s) ~= nil or EX.sub_slot(s) ~= nil
+                or s == "btn_buy" or s == "btn_sell" or s == "btn_tithe"
                 -- The name cell, which selects that instrument for the chart.
                 or s == "row_name"
                 -- THE TICKET. The filter decides whether the game dispatches to us AT ALL -
                 -- a name only the handler recognises is a button that never fires, and no
                 -- geometry check can see that from here.
-                or s == "ord_side" or s == "ord_cmp" or s == "ord_down"
-                or s == "ord_up" or s == "ord_place" or s == "ord_qty"
-                or s == "ord_qty_down" or s == "ord_qty_up"
+                or EX.TICKET_BTNS[s] == true
                 -- THE LIST'S AMOUNT BUTTON. A name in EX.click_dispatch but not in this
                 -- filter draws, lights on hover and does nothing; the handler is not the gate.
                 or s == "btn_amount" or s == "btn_amt_down" or s == "btn_amt_up"

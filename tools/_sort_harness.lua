@@ -76,7 +76,7 @@ for _, mode in ipairs({ "trade", "stats", "offer" }) do
     EX.sort_col = nil
 end
 
--- THE TREND COLUMN, AGAINST THE GLYPHS IT ACTUALLY DRAWS.
+-- THE MOVE BESIDE THE BARS, AGAINST THE GLYPHS IT ACTUALLY DRAWS.
 --
 -- It used to sort on EX.current - the price rung - which is a DIFFERENT quantity from the one
 -- the column shows: trend_arrow compares the rung with the PREVIOUS rung. Two rows on the
@@ -87,7 +87,7 @@ EX.COMMODITIES = { "cap", "up2", "up1", "flat", "dn1", "dn2", "floor" }
 EX.current   = { cap = EX.RUNGS, up2 = 20, up1 = 20, flat = 20, dn1 = 20, dn2 = 20, floor = 1 }
 local PREV   = { cap = EX.RUNGS, up2 = 18, up1 = 19, flat = 20, dn1 = 21, dn2 = 23, floor = 1 }
 EX.prev_rung = function(r) return PREV[r] end
-EX.sort_col, EX.sort_dir = "hdr_trend", -1
+EX.sort_col, EX.sort_dir = "hdr_spark", -1
 local glyphs = {}
 for _, r in ipairs(EX.mode_instruments()) do glyphs[#glyphs + 1] = EX.trend_arrow(r) end
 print("trend_desc " .. order())
@@ -99,12 +99,10 @@ EX.COMMODITIES = { "a", "b", "c", "d" }
 EX.current = { a = 5, b = 2, c = 5, d = 1 }
 EX.prev_rung = function() return nil end
 
--- A COLUMN WITH NOTHING TO ORDER BY DOES NOT RESPOND. hdr_name is a word and hdr_spark is a
--- chart; a header that swallows a click and does nothing is the live-looking dead control
+-- A COLUMN WITH NOTHING TO ORDER BY DOES NOT RESPOND. hdr_name is a word; a header that swallows a click and does nothing is the live-looking dead control
 -- this file condemns elsewhere.
 EX.mode = EX.MODE_TRADE
 print("name_click " .. tostring(EX.sort_click("hdr_name"))
-    .. " spark_click " .. tostring(EX.sort_click("hdr_spark"))
     .. " junk_click " .. tostring(EX.sort_click("btn_buy"))
     .. " nil_click " .. tostring(EX.sort_click(nil))
     .. " col=" .. tostring(EX.sort_col))
@@ -156,7 +154,7 @@ print("identity " .. tostring(EX.sorted(EX.houses) == EX.houses))
 -- OWN PEOPLE FIRST, THE NAME COLUMN, AND THE POWER CAP. Added 2026-09-11 with trade blocs.
 -- ===========================================================================================
 --
--- All three live in EX.listed_houses, which EX.scroll_n and EX.house_slice BOTH read. The
+-- All three live in EX.listed_houses, which EX.scroll_n and the drawn rows BOTH read. The
 -- grouping has to survive every column: it is a primary key, not a default order.
 EX.MAX_ROWS = 20
 EX.house_page = 1
@@ -191,6 +189,6 @@ print("cap_power " .. listed())
 EX.held = function(k) return k == "f1" and 5 or 0 end
 print("cap_held " .. listed())
 -- AND THE SCROLL BAR'S LENGTH FOLLOWS THE CAPPED LIST (since 2026-10-01 the list scrolls). If
--- it read #EX.houses the bar would reach past the last row the slice can return.
+-- it read #EX.houses the bar would reach past the last row drawn.
 EX.mode = EX.MODE_HOUSES
 print("cap_pages " .. EX.scroll_n())

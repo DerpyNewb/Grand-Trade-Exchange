@@ -44,11 +44,10 @@ for _, m in ipairs({ "trade", "stats", "offer" }) do
     local all = EX.sorted((function()
         local t = {}
         for _, r in ipairs(EX.COMMODITIES) do t[#t + 1] = r end
-        for _, r in ipairs(EX.LAYER2) do t[#t + 1] = r end
+        if m ~= "offer" then for _, r in ipairs(EX.LAYER2) do t[#t + 1] = r end end
         return t end)())
     local n = #all
-    print("s_" .. m .. "_n " .. n .. "," .. tostring(EX.scroll_n()) .. ","
-          .. tostring(EX.scrolls()))
+    print("s_" .. m .. "_n " .. n .. "," .. tostring(EX.scroll_n()))
     EX.list_key = nil
     print("s_" .. m .. "_top " .. first_last(EX.mode_instruments()) .. "|" .. all[1] .. ","
           .. all[20] .. ",20")
@@ -77,11 +76,6 @@ end
 EX.list_key = nil
 print("s_houses_top " .. first_last(EX.mode_instruments()) .. "|" .. listed[1] .. ","
       .. listed[20] .. ",20")
--- FUNDS AND BONDS DO NOT SCROLL.
-EX.house_page = EX.HOUSE_INDEX_PAGE
-print("s_index_scrolls " .. tostring(EX.scrolls()))
-EX.house_page = 1
-
 -- THE LOG, on its own row pool: one row per entry, newest first.
 EX.mode = EX.MODE_LOG
 EX.LOG = {}
@@ -90,8 +84,8 @@ EX.list_key = "built"
 do
     local rows, lines = EX.mode_instruments(), EX.log_lines()
     print("s_log " .. EX.scroll_n() .. "," .. #rows .. "," .. rows[1] .. "," .. rows[#rows] .. ","
-          .. #lines .. "," .. tostring(lines[45] and lines[45][1] == "T45  s45") .. ","
-          .. tostring(EX.scrolls()))
+          .. #lines .. "," .. tostring(lines[45] and lines[45][1] == "s45") .. ","
+          .. (function() local n = 0 for _ in pairs(EX.list_heads()) do n = n + 1 end return n end)())
 end
 EX.list_key = nil
 print("s_log_top " .. #EX.mode_instruments())
@@ -99,23 +93,11 @@ print("s_log_top " .. #EX.mode_instruments())
 for i = 46, EX.LOG_MAX + 10 do EX.LOG[i] = { i, "s" .. i, "d" .. i, "" } end
 EX.list_key = "built"
 print("s_log_cap " .. #EX.mode_instruments() .. "," .. EX.scroll_n() .. "," .. EX.LOG_MAX)
--- AN EMPTY LOG draws its one placeholder line, and its list has nothing to scroll.
+-- AN EMPTY LOG has no rows, and a sentence where they would be.
 EX.LOG = {}
-do
-    local rows, lines = EX.mode_instruments(), EX.log_lines()
-    print("s_log_empty " .. #rows .. "," .. rows[1] .. "," .. lines[1][1] .. "," .. EX.scroll_n())
-end
+print("s_log_empty " .. #EX.mode_instruments() .. "," .. EX.scroll_n() .. "," .. tostring(EX.empty_line()))
 EX.list_key = nil
 print("s_short " .. EX.short("lg7"))
-
--- THE ARROWS NO LONGER PAGE THE LISTS.
-local counts = {}
-for _, m in ipairs({ "stats", "offer", "houses", "log" }) do
-    EX.mode = m
-    EX.house_page = 1
-    counts[#counts + 1] = EX.page_count()
-end
-print("s_pages " .. table.concat(counts, ","))
 
 -- =========================================================================================
 -- PART 2: THE UI CALLS, against stub components that record every Adopt and Destroy.
@@ -139,11 +121,14 @@ local function uic(name, parent)
         shift(self)
     end
     function c:Resize(w, h) self.w, self.h = w, h end
+    function c:Dimensions() return self.w, self.h end
+    function c:TextDimensionsForText(t) return 0, 12, 1 end
     function c:SetCanResizeWidth() end
     function c:SetCanResizeHeight() end
     function c:SetVisible(v) self.visible = v end
     function c:Visible() return self.visible end
     function c:SetInteractive() end
+    function c:SetTooltipText() end
     function c:SetProperty(k, v) self.props[k] = v end
     function c:SetStateText(t) self.text = t WRITES[#WRITES + 1] = self.name end
     function c:CurrentState() return "standard" end
@@ -233,6 +218,7 @@ EX.trade_page = 1
 EX.sort_col, EX.sort_dir = nil, 1
 EX.ensure_list(PANEL)
 local list, clip, box, slider = parts()
+print("u_room " .. EX.list_room())
 print("u_build " .. tostring(HOLDER.parent == clip) .. "," .. #box.kids .. "," .. EX.scroll_n()
       .. "," .. tostring(slider.visible) .. "," .. clip.h .. "," .. HOLDER.y .. "," .. box.y)
 -- WHERE THE SLIDER'S PARTS LANDED, as screen x,y, plus the track's own size.
@@ -307,42 +293,33 @@ EX.ensure_list(PANEL)
 list, clip, box = parts()
 print("u_rebuild " .. tostring(HOLDER.parent == clip) .. "," .. tostring(HOLDER.y == clip.y))
 
--- A LIST THAT FITS HAS NO SCROLL BAR.
+-- A LIST THAT FITS IS NOT A LIST: twelve goods, and the holder is the panel's.
 local keep = {}
 for i = 1, #EX.COMMODITIES do keep[i] = EX.COMMODITIES[i] end
-for i = #EX.COMMODITIES, base + 1, -1 do EX.COMMODITIES[i] = nil end
+for i = #EX.COMMODITIES, 11, -1 do EX.COMMODITIES[i] = nil end
 EX.commodity_set = nil
 EX.ensure_list(PANEL)
-print("u_short " .. tostring(select(4, parts()).visible) .. "," .. EX.scroll_n())
+print("u_short " .. tostring(find_uicomponent(PANEL, EX.LIST) == false) .. "," .. tostring(HOLDER.parent == PANEL)
+      .. "," .. EX.scroll_n())
 for i, r in ipairs(keep) do EX.COMMODITIES[i] = r end
 EX.commodity_set = nil
 
--- THE LOG: one empty row per entry, under a window MAX_ROWS rows tall.
+-- THE LOG: one empty row per entry and per heading, each as tall as the one it stands in for.
 EX.mode = EX.MODE_LOG
 EX.LOG = {}
 for i = 1, 45 do EX.LOG[i] = { i, "s" .. i, "d" .. i, "" } end
 EX.ensure_list(PANEL)
 list, clip, box = parts()
-print("u_log " .. #box.kids .. "," .. clip.h)
-
--- THE LOG IS SCANNED BEFORE IT IS SIZED. EX.refresh_panel scans after EX.layout built the
--- list, and the first scan of a session can add entries - a list sized before it rebuilds at
--- the top on the player's first scroll, throwing the wheel away.
-local grown = false
-local real_scan = EX.log_scan
-EX.log_scan = function()
-    if grown then return end
-    grown = true
-    for i = 1, 3 do table.insert(EX.LOG, 1, { 100 + i, "n" .. i, "d", "" }) end
+print("u_log " .. #box.kids)
+do
+    local slots, total = EX.slots(EX.all_rows())
+    local h, same = 0, #slots == #box.kids
+    for i, s in ipairs(slots) do
+        if box.kids[i].h ~= s.h or s.y ~= h then same = false end
+        h = h + box.kids[i].h
+    end
+    print("u_stack " .. tostring(same and h == total))
 end
-EX.list_key = nil
-EX.ensure_list(PANEL)
-EX.log_scan()                    -- what EX.refresh_panel does next
-CALLS = {}
-EX.ensure_list(PANEL)            -- what the next layout does
-print("u_log_grow " .. idx("destroy:" .. EX.LIST) .. "," .. #EX.LOG .. ","
-      .. #select(3, parts()).kids)
-EX.log_scan = real_scan
 
 -- AN UNCHANGED POLL TICK IS CHEAP: on Houses the item count is a sort of every house, and the
 -- poll runs every frame.
@@ -410,18 +387,19 @@ local lg = 0
 for _, k in ipairs(H.kids) do if string.match(k.name, "_lg%%d+$") then lg = lg + 1 end end
 print("p_pool " .. lg .. "," .. EX.LOG_MAX)
 
-EX.mode = EX.MODE_INTRO
 local function row_writes()
     local n = 0
     for _, w in ipairs(WRITES) do if w == "row_name" then n = n + 1 end end
     return n
 end
-WRITES = {}
-EX.draw_intro(P, H)
-local w1 = row_writes()
-WRITES = {}
-EX.draw_intro(P, H)
-local w2 = row_writes()
+-- TEN LINES OF THE GUIDE, on the pool the log shares.
+local function guide()
+    WRITES = {}
+    for i = 1, 10 do EX.draw_line_row(EX.row(H, "lg" .. i), EX.help_lines()[i]) end
+    return row_writes()
+end
+local w1 = guide()
+local w2 = guide()
 -- THE SPARKLINE TOO: twelve bars, each a Resize and a MoveTo, on every row of every refresh.
 local res1 = EX.COMMODITIES[1]
 local row1 = EX.row(H, res1)
@@ -442,9 +420,7 @@ EX.built = false
 EX.build_panel()
 P = EX.panel()
 H = find_uicomponent(P, "rows_holder")
-WRITES = {}
-EX.draw_intro(P, H)
-local w3 = row_writes()
+local w3 = guide()
 BAR_MOVES = 0
 EX.draw_spark(EX.row(H, res1), res1)
 print("p_memo " .. w1 .. "," .. w2 .. "," .. w3 .. "|" .. b1 .. "," .. b2 .. "," .. b3 .. ","

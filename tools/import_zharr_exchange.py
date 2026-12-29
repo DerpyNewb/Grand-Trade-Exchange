@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from import_house_ancillaries import check_keys  # noqa: E402
 from rpfm_client import call, db as db_kind, ensure_game, new_pack  # noqa: E402
 
+import gen_exchange_ui as U  # noqa: E402
 import gen_zharr_exchange as G  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -95,20 +96,11 @@ SCRIPTS = ["script/campaign/mod/zzz_derpy_chd_exchange.lua",
            # script/mct/settings/*.lua inside every pack, so without this loose file MCT
            # never learns of the toggles EX.setting reads.
            "script/mct/settings/derpy_chd_zharr_exchange.lua",
-           "ui/campaign ui/derpy_chd_exchange_panel.twui.xml",
-           "ui/campaign ui/derpy_chd_exchange_row.twui.xml",
-           "ui/campaign ui/derpy_chd_exchange_button.twui.xml",
-           # MCT's Large panel size: the same two files at 4/3.
-           "ui/campaign ui/derpy_chd_exchange_panel_large.twui.xml",
-           "ui/campaign ui/derpy_chd_exchange_row_large.twui.xml",
-           # The scrolling list and its empty row, created at runtime.
-           "ui/campaign ui/derpy_chd_ex_list.twui.xml",
-           "ui/campaign ui/derpy_chd_ex_sp.twui.xml",
            # THE DERPY HUD HUB's copy for this pack (tools/sync_derpy_hub.py).
            "script/campaign/mod/derpy_hub_ex.lua",
            "ui/campaign ui/derpy_hub_ex.twui.xml",
            "ui/campaign ui/derpy_hub_plate_ex.twui.xml",
-           "ui/derpy_hub/plate.png"]
+           "ui/derpy_hub/plate.png"] + ["ui/campaign ui/" + f[0] for f in U.FILES]
 
 
 def run_selftests():
@@ -181,7 +173,6 @@ def main():
     # --selftest cannot tell you: that builds every file in memory and asserts on the result
     # without ever looking at the folder. A stale file ships silently, and the Lua then
     # reaches for components that are not in it.
-    import gen_exchange_ui as U
     for name, fn, comment in U.FILES:
         got = fn()     # the scrolling list comes back as text, every other file as a tree
         built = got if isinstance(got, str) else U.layout(got, comment)

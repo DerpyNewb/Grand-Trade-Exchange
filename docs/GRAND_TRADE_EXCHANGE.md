@@ -1360,6 +1360,62 @@ Its own `.twui.xml`, created at runtime with `CreateComponent`; CA's files are n
 See `docs/CUSTOM_UI.md` for the GUID rules, why `dockpoint` is ignored and `MoveTo` is the only
 thing that positions a runtime component, and the texture traps that fail silently.
 
+### The side tabs (built 2026-12-25, uploaded 2026-12-26)
+
+**This section wins where it disagrees with the rest of §12 or with §16, §17 and §19.** The panel's look was
+replaced: the row of tabs along the bottom became a rail down the left, and every page was laid out again from the
+approved sample. There is no setting for the old look. Prices, rules, save keys
+and the eleven multiplayer ops it had did not change. A twelfth, `news`, was added on 2026-12-26 (below).
+
+**What is on it.**
+
+- The rail: the race's crest and market name, the seven tabs of `EX.MODES` (the Guide sits alone at the foot), a lit
+  plate behind the open one, and two badges - the number of deals and contracts waiting, and "Due" while a tithe is.
+- Every page has a title, one line under it, its sections at the top right (`EX.SECTIONS`: Goods / Chart / Orders,
+  Houses / Funds / Bonds, Deals / Contracts), up to four figures (`chip_1`..`chip_4`) and a foot.
+- Two row files. `derpy_chd_exchange_row` is one line; `derpy_chd_exchange_card` is the two-line card that orders,
+  deals, contracts, bonds and funds use (`EX.is_card`). Cards are always `EX.CARD_H` (56) high.
+- The order ticket is a card beside the chart, so the Chart page stays while orders are on even if the chart is off.
+- A due tithe has a card and a Pay button of its own (`btn_tithe`). A good's row on Offerings only has a button when
+  that good can be sacrificed. Armaments and Raw Materials are not listed there, because no god takes them.
+
+**Eleven `.twui.xml` files**, all from `tools/gen_exchange_ui.py`: `derpy_chd_exchange_button`, `derpy_chd_exchange_card`, `derpy_chd_exchange_panel`, `derpy_chd_exchange_row`, `derpy_chd_ex_head`, `derpy_chd_ex_list`, `derpy_chd_ex_sp`, and a `_large` copy of `derpy_chd_exchange_card`, `derpy_chd_exchange_panel`, `derpy_chd_exchange_row`, `derpy_chd_ex_head`.
+
+**Size.** `EX.BASE_W` x `EX.BASE_H` is 1148x736 at a 1600 box. `EX.fit` still works out the box (1600..2560), but the
+rail keeps its width and only the page right of `EX.PAGE_X` (242) grows. A page is as tall as the panel, so
+`EX.MAX_ROWS` is worked out per page, and a list scrolls only when its content is taller than the page
+(`EX.scroll_key`, `EX.drop_list`). Large is 4/3 of all of it and falls back to Normal on a screen it can't fit.
+
+**Text colour.** The game draws a runtime component's text in one cream, whatever `font_m_colour` says. Quiet words
+are coloured by the script instead: `EX.MUTED` lists the cells and `EX.dim` wraps them in `[[col:]]`.
+
+**What checks it now.** `check_scale_far_end`, `check_panel_cell_shows`, `check_header_labels`,
+`check_footer_bounds`, `check_footer_literals`, `check_house_row_display`, `check_titles` and the
+`LUA_BOUNDS_HARNESS` measured the old layout and are gone. `check_views` replaced them: it runs
+`tools/preview_exchange.py --selftest`, which draws 105 scenes from the shipped Lua (every page, every race, each
+panel size at its narrowest and widest, empty and overfull lists, very long names) and fails on text wider than its box, a part outside
+the panel, two parts on one spot, a word as loud as the figures, or a cell left over from another page.
+
+`tools/check_mp_sim.py ex` also walks the panel page by page since 2026-12-26 and fails unless its clicks reach all
+twelve ops. The random clicks alone reached four, because the simulated host has deals, bonds and funds switched off.
+
+**A row is only written when it changes.** The first build made two to three times as many game calls per click as
+the old panel. `EX.drawn` now also remembers a row's cell positions (`/cells`), its tooltips (`/tip`, `/tips`) and its
+cut names (`/fit`); it is emptied when the panel is built. `tools/check_exchange_redraw.py` plays 24 random walks with
+that memory on and off and fails if one step looks different. Remembering a cell's nudged position as well was tried
+and removed, because it left cells out of place after leaving Trade and coming back.
+
+**In game, 2026-12-26** (`e0c7bf37`, the author's full list minus `!!!MANUAL_BATTLE.pack`, turns 1 to 3): every page drew with
+no text wider than its box; a redraw took 18 ms (Guide) to 79 ms (Goods, 57 rows). All seven tabs kept their hover look
+after a test script clicked them many times in one frame. Fixed in `1a2a4b94` and seen in game: `set_text` puts the hover state back only
+while `IsMouseOverChildren` says the mouse is there. The same build counts the price now towards the chart's highest and lowest,
+because a bar is only recorded once a turn. Not seen in game: the Large size (it doesn't fit a 720p test window), multiplayer.
+
+**Two multiplayer faults the published version also has, fixed in this build.** An order landed after the click had
+redrawn the page, so it showed one click late: `EX.MP_OPS.ord` and `ordx` redraw when they land. The Log's own lines
+(market closed, a house refusing a good) were written only on the machine whose page was open, though the Log is in
+the save: `EX.log_scan` now sends `news` and every machine writes them. `EX.log_seen` is per player.
+
 ### Size: the panel grows with the screen
 
 Since 2026-09-24. It was 920x736 on every screen, and 4K players found it too small. **Every
@@ -2640,7 +2696,7 @@ from an older build is swept whether or not the key still resolves.
 py tools\gen_zharr_exchange.py              # write the TSVs, no RPFM needed
 py tools\gen_zharr_exchange.py --check      # build and check against vanilla, write nothing
 py tools\gen_zharr_exchange.py --selftest   # 88 checks; also rewrites the MCT file and production map
-py tools\gen_exchange_ui.py --selftest      # the seven .twui.xml
+py tools\gen_exchange_ui.py --selftest      # the eleven .twui.xml
 py tools\import_zharr_exchange.py           # build the pack (rpfm_server starts itself)
 ```
 

@@ -1,12 +1,8 @@
--- The bottom strip: five view tabs on the left, two arrows and a page counter on the right.
---
--- IT USED TO TEST A VIEW CYCLE. Until 2026-09-07 the arrows walked EX.MODES and the guide was
--- the one view they paged instead; the tabs made cycling redundant and paging the rule, so
--- what this measures now is: tabs pick a view, arrows page the view they are on.
+-- The rail's tabs and the section buttons at the head of a page: what a click on each of them does.
 --
 -- EX.set_mode, EX.layout and EX.refresh_panel all reach a live panel, so the last two are
 -- replaced with no-ops after the file loads. EX.set_mode is NOT replaced - it carries the
--- page reset, which is one of the things being measured.
+-- section reset, which is one of the things being measured.
 cm = {
     add_first_tick_callback = function() end,
     add_loading_game_callback = function() end,
@@ -26,8 +22,6 @@ EX.store = {}
 -- Houses tabs for an uncovered race, so "every view is one click from every other" is only
 -- true for a covered one. The locked case is measured by _race_harness.lua instead.
 EX.race = EX.RACES["wh3_dlc23_chd_chaos_dwarfs"]
--- EX.guild_summary reaches the guild, the stance model and the closure banner. None of them
--- is what this file measures; the footer's page-count clause is.
 EX.guild = function() return EX.houses end
 EX.stance_of = function() return 0 end
 EX.closed_banner = function() return nil end
@@ -82,84 +76,6 @@ for _, from in ipairs(EX.MODES) do
 end
 print("tab_reach " .. tostring(ok_reach))
 
--- THE PAGE COUNT -------------------------------------------------------------------------
--- SINCE 2026-10-01 THE LISTS SCROLL (tools/_scroll_harness.lua measures them), so the arrows
--- page the guide and Trade's sections only. The log is filled past one window anyway, so a
--- count of 1 here is the scroll and not an empty log.
-EX.LOG = {}
-for i = 1, 45 do EX.LOG[i] = { i, "s" .. i, "d" .. i, "" } end
-
-local counts = {}
-for _, m in ipairs(EX.MODES) do
-    EX.mode = m
-    counts[#counts + 1] = m .. "=" .. EX.page_count()
-end
-EX.mode = EX.MODE_HELP
-counts[#counts + 1] = "help=" .. EX.page_count()
-print("page_counts " .. table.concat(counts, ","))
-
--- THE ARROWS PAGE THE GUIDE, AND DO NOT CHANGE VIEW ---------------------------------------
-EX.mode = EX.MODE_HELP
-EX.help_page = 1
-EX.nav_click(EX.MODE_PREV)
-print("help_back_wrap " .. EX.help_page .. "," .. tostring(EX.mode == EX.MODE_HELP))
-EX.help_page = 1
-EX.nav_click(EX.MODE_BTN)
-print("help_fwd " .. EX.help_page)
-
--- ONE STEP EACH WAY IS A NO-OP.
-local ok_rt = true
-EX.mode = EX.MODE_HELP
-for p = 1, EX.page_count() do
-    EX.help_page = p
-    EX.nav_click(EX.MODE_BTN)
-    EX.nav_click(EX.MODE_PREV)
-    if EX.help_page ~= p then ok_rt = false end
-end
-print("roundtrip " .. tostring(ok_rt))
-
--- A ONE-PAGE VIEW IS UNMOVED BY EITHER ARROW, and above all is not switched away from - the
--- arrows cycled views until 2026-09-07 and an unconverted branch would still do it.
-local ok_single = true
-for _, m in ipairs(EX.MODES) do
-    EX.mode = m
-    if EX.page_count() == 1 then
-        EX.nav_click(EX.MODE_BTN)
-        EX.nav_click(EX.MODE_PREV)
-        if EX.mode ~= m or EX.page_index() ~= 1 then ok_single = false end
-    end
-end
-print("single_page_noop " .. tostring(ok_single))
-
--- THE COUNTER reads index/count for every view, including the ones with a single page.
-EX.help_page = 1
-local lab = {}
-for _, m in ipairs(EX.MODES) do
-    EX.mode = m
-    lab[#lab + 1] = EX.nav_label()
-end
-print("labels " .. table.concat(lab, ","))
-
--- ENTERING THE GUIDE OPENS ITS FIRST PAGE.
-EX.mode = EX.MODE_HELP
-EX.help_page = 2
-EX.set_mode(EX.MODE_TRADE)
-EX.set_mode(EX.MODE_HELP)
-print("help_reset " .. EX.help_page)
-
--- WHICH ARROW GOES WHICH WAY. EX.step_page takes a direction and would be just as happy with
--- the two arrows wired backwards; EX.nav_click is the piece that decides which name means
--- which way. Measured by mutation 2026-09-07: with the direction inlined at the click site,
--- swapping the arrows passed every check in the suite. The guide has two pages, where both
--- directions land on the same page, so the direction is read off the call itself.
-local real_step, step_got = EX.step_page, nil
-EX.step_page = function(d) step_got = d end
-EX.nav_click(EX.MODE_PREV)
-print("press_prev " .. tostring(step_got))
-EX.nav_click(EX.MODE_BTN)
-print("press_next " .. tostring(step_got))
-EX.step_page = real_step
-
 local function houses(n)
     EX.houses = {}
     for i = 1, n do EX.houses[i] = string.format("house_%%03d", i) end
@@ -190,23 +106,19 @@ local function secs()
 end
 EX.mode = EX.MODE_HOUSES
 print("sub_houses " .. secs())
--- ONE CLICK TO EACH, from the second page of the list, and the counter reads the section.
-EX.house_page = 2
+-- ONE CLICK TO EACH, from a sorted list.
 EX.sort_col = "hdr_price"
 EX.sub_click(2)
-print("sub_to_index " .. EX.view() .. "," .. EX.nav_label() .. "," .. tostring(EX.sort_col))
-EX.nav_click(EX.MODE_BTN)
-EX.nav_click(EX.MODE_PREV)
-print("sub_index_arrows " .. EX.view() .. "," .. EX.nav_label())
+print("sub_to_index " .. EX.view() .. "," .. tostring(EX.sort_col))
 EX.sub_click(3)
-print("sub_to_bonds " .. EX.view() .. "," .. EX.nav_label())
+print("sub_to_bonds " .. EX.view())
 EX.sub_click(1)
-print("sub_to_list " .. EX.view() .. "," .. EX.nav_label())
--- THE SECTION ON SCREEN IS A NO-OP: its button is greyed, and a click that still arrives
--- must not throw the player back to page 1 of the list.
-EX.house_page = 2
+print("sub_to_list " .. EX.view())
+-- THE SECTION ON SCREEN IS A NO-OP: a click that arrives must not drop the player's sort.
+EX.sort_col = "hdr_price"
 EX.sub_click(1)
-print("sub_here " .. EX.view() .. "," .. EX.nav_label())
+print("sub_here " .. EX.view() .. "," .. tostring(EX.sort_col))
+EX.sort_col = nil
 -- A LOCKED SECTION says why and is not entered: bonds off and none held.
 EX.snap = { ai_bonds = false }
 local keep_bonds = EX.bonds
@@ -222,9 +134,9 @@ EX.snap = nil
 -- THE DEALS TAB: two sections, one page each, and no third slot.
 EX.mode = EX.MODE_DEALS
 EX.deal_page = 1
-print("sub_deals " .. secs() .. "," .. EX.nav_label())
+print("sub_deals " .. secs())
 EX.sub_click(2)
-print("sub_to_contracts " .. EX.view() .. "," .. EX.nav_label())
+print("sub_to_contracts " .. EX.view())
 EX.sub_click(3)
 print("sub_deals_slot3 " .. EX.view())
 EX.sub_click(1)
@@ -258,15 +170,16 @@ print("tsec_both " .. sections_under(true, true))
 print("tsec_nodeep " .. sections_under(false, true))
 print("tsec_noord " .. sections_under(true, false))
 print("tsec_neither " .. sections_under(false, false))
--- A NAME CLICK LIGHTS THE CHART BUTTON, or Orders when there is no chart.
-local function name_click(deep)
-    sections_under(deep, true)
+-- A NAME CLICK OPENS THE CHART PAGE while there is one.
+local function name_click(deep, ord)
+    sections_under(deep, ord)
     EX.trade_page = 1
-    local cp = EX.selection_page_index()
-    if cp then EX.trade_page = cp end
-    return tostring(EX.section_on and EX.section_on())
+    local cp = EX.chart_page_index()
+    if not cp then return "none" end
+    EX.trade_page = cp
+    return tostring(EX.section_on())
 end
-print("tsec_name " .. name_click(true) .. "," .. name_click(false))
+print("tsec_name " .. name_click(true, true) .. "," .. name_click(false, true) .. "," .. name_click(false, false))
 EX.feature = real_feature
 EX.trade_page = 1
 EX.mode = EX.MODE_HOUSES
@@ -274,7 +187,7 @@ EX.mode = EX.MODE_HOUSES
 -- THE LIST SHRINKING UNDER THE INDEX PAGE KEEPS THE PLAYER ON IT.
 EX.house_page = EX.HOUSE_INDEX_PAGE
 houses(4)
-print("h_index_shrunk " .. EX.nav_label() .. "," .. tostring(EX.on_index()))
+print("h_index_shrunk " .. tostring(EX.on_index()))
 -- AND RE-ENTERING THE VIEW LEAVES IT.
 EX.set_mode(EX.MODE_TRADE)
 EX.set_mode(EX.MODE_HOUSES)
@@ -282,15 +195,7 @@ print("h_index_reset " .. tostring(EX.on_index()))
 houses(41)
 EX.house_page = 1
 
--- THE ARROWS PAGE THE GUIDE ALONE (2026-10-01): the lists scroll and Trade's chart and
--- ledger are buttons. Every tab view is one page, and an arrow on Trade moves nothing.
-local pc = {}
-for _, m in ipairs(EX.MODES) do EX.mode = m; pc[#pc + 1] = EX.page_count() end
-print("arrows_pages " .. table.concat(pc, ","))
 EX.mode = EX.MODE_TRADE
-EX.trade_page = 1
-EX.nav_click(EX.MODE_BTN)
-print("arrows_trade_noop " .. EX.trade_page)
 -- THE CHART PAGE DRAWS NO ROWS, which is what takes the list off screen: EX.layout builds its
 -- keep-set from this list, so anything it still named would be left sitting on top of the chart.
 EX.trade_page = 2
@@ -298,17 +203,7 @@ print("t_rows " .. #EX.mode_instruments())
 EX.trade_page = 1
 print("t_rows_back " .. #EX.mode_instruments())
 
--- THE FOOTER NO LONGER LIES. It appended "N more not shown" because rows were DROPPED; with
--- paging the counter answers that, and two different answers to one question on one screen
--- is worse than either.
-houses(41)
-EX.house_page = 1
-print("h_summary_hidden " .. tostring(string.find(EX.guild_summary() or "",
-                                                  "not shown") ~= nil))
-
 -- TRADE PAGES UNDER EVERY COMBINATION OF THE TWO SWITCHES ---------------------------------
--- Four combinations, and the index arithmetic this replaced got two of them wrong: with
--- deep_history off, page 2 was the chart's index and the orders page was unreachable at 3.
 EX.mode = EX.MODE_TRADE
 local function combo(deep, ord)
     EX.feature = function(k)
@@ -323,12 +218,8 @@ print("pages_nodeep " .. combo(false, true))
 print("pages_noord " .. combo(true, false))
 print("pages_neither " .. combo(false, false))
 
--- CAN AN ORDER ACTUALLY BE PLACED, per combination, and where does the ticket live. A page
--- COUNT answers neither, which is how two of the four combinations shipped broken on
--- 2026-09-10 with this whole section green: with orders OFF the ticket sat live on the chart
--- page (that page answers to deep_history) while the ledger holding the only Cancel button
--- was gone, and with deep_history off there was no chart page, so no ticket at all, on a
--- ledger page that told the player to go and set one under its chart.
+-- CAN AN ORDER ACTUALLY BE PLACED, per combination, and where does the ticket live. A list of pages answers neither:
+-- with orders OFF a ticket still on the chart page would place orders no page can cancel.
 local function place_reach(deep, ord)
     EX.feature = function(k)
         if k == "deep_history" then return deep end
@@ -337,7 +228,7 @@ local function place_reach(deep, ord)
     end
     EX.orders = {}
     local why = EX.place_order_check("res_gems", "b", "le", 18)
-    local idx = EX.selection_page_index()
+    local idx = EX.chart_page_index()
     return (why and "refused" or "ok") .. "," .. (idx and EX.trade_pages()[idx] or "none")
 end
 print("place_both " .. place_reach(true, true))
@@ -368,14 +259,10 @@ EX.trade_page = 1
 print("hdr1_price " .. tostring((EX.HEADERS[EX.view()] or {}).hdr_price))
 print("sort1 " .. tostring(EX.sort_fn("hdr_price") ~= nil))
 
--- THE SECTION ON SCREEN CANNOT BE ONE THAT IS GONE (its button is what lights since
--- 2026-10-01; the counter shows on the guide only). THE COUNTER CANNOT READ "3/2". EX.trade_kind clamps and EX.page_index did not, so throwing
--- a switch while standing on the page it removes left the label naming a page that no longer
--- existed until an arrow was pressed.
+-- THE SECTION ON SCREEN CANNOT BE ONE THAT IS GONE. EX.trade_kind clamps, and what lights must agree.
 EX.trade_page = 3
 EX.feature = function(k) if k == "orders" then return false end return true end
 print("idx_clamped " .. EX.section_on())
-print("nav_clamped " .. EX.nav_label())
 EX.feature = function() return true end
 EX.trade_page = 1
 
@@ -390,7 +277,7 @@ EX.trade_page = 3
 print("kind3 " .. EX.trade_kind())
 print("onorders3 " .. tostring(EX.on_orders()))
 
--- AND WITH THE CHART OFF, page 2 IS the orders page - no gap, no dead page.
+-- AND WITH THE HISTORY OFF page 2 is still the chart page, which carries the order ticket.
 EX.feature = function(k) return k ~= "deep_history" end
 EX.trade_page = 2
 print("nodeep_kind2 " .. EX.trade_kind())
@@ -405,12 +292,11 @@ print("clamped " .. EX.trade_kind())
 
 -- THE ROW-NAME CLICK'S CHART JUMP, closed here rather than through a simulated UI click -
 -- EX.chart_page_index is a pure function pulled out of the click handler for exactly this.
--- Task 5 shipped the dynamic lookup (finding "chart" in EX.trade_pages()) replacing a literal
--- EX.trade_page = 2, but nothing ran it with the chart switched off, so reverting to that
--- literal passed the whole suite - measured 2026-09-10, and the mutant this closes.
 EX.feature = function() return true end
 print("chart_idx_both " .. tostring(EX.chart_page_index()))
 EX.feature = function(k) return k ~= "deep_history" end
 print("chart_idx_nodeep " .. tostring(EX.chart_page_index()))
 EX.feature = function(k) return k ~= "orders" end
 print("chart_idx_noord " .. tostring(EX.chart_page_index()))
+EX.feature = function() return false end
+print("chart_idx_neither " .. tostring(EX.chart_page_index()))

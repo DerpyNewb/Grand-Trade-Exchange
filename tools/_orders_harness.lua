@@ -117,18 +117,14 @@ EX.amount = 1
 -- A LOT IS NOT A UNIT, AND THE PANEL HAS TO SAY WHICH. EX.LOT_SIZE is 10 on a commodity and
 -- EX.L2_LOT_SIZE is 100 on a Layer 2 pool, so "x5" means 50 of one and 500 of the other -
 -- reported from a screenshot 2026-09-11, an Amount x5 on Marble that moved 50 Marble for 2565
--- gold with neither number anywhere on screen.
+-- gold with neither number anywhere on screen. The ticket's cost line says both.
 EX.amount = 5
-print("units_commodity " .. EX.amount_units("res_gems"))
-print("units_layer2 " .. EX.amount_units(EX.LAYER2[1]))
--- NO INSTRUMENT, NO UNIT COUNT. The Trade list governs 17 commodities and two Layer 2 pools
--- at once, so its own button has to fall back to the multiplier rather than pick one of them.
-print("units_none " .. EX.amount_units(nil))
 -- AND THE COST LINE IS THE SIDE'S PRICE TIMES THE LOTS, at the rung the ticket is set to.
 EX.ord_side = "b"
 local one = EX.order_price("res_gems", "b", 20)
 print("cost_line " .. EX.amount_line("res_gems", 20))
 print("cost_expect " .. (one * 5))
+print("cost_layer2 " .. EX.amount_line(EX.LAYER2[1], 20))
 -- AND THE SELL SIDE, which is the one that proves it is not quoting the mid. On a calm board
 -- EX.buy_price and EX.price_at are the SAME NUMBER - hostility is the only thing that parts
 -- them - so a buy-side check alone passes against the mid. EX.sell_price applies the spread
@@ -706,15 +702,15 @@ EX.orders = {}
 EX.selected = "res_gems"
 EX.ord_side, EX.ord_cmp, EX.ord_rung = "b", "le", 20
 
-EX.ticket_click("ord_side")
-print("ticket_side_toggle " .. EX.ord_side)
-EX.ticket_click("ord_side")
-print("ticket_side_back " .. EX.ord_side)
-
-EX.ticket_click("ord_cmp")
-print("ticket_cmp_toggle " .. EX.ord_cmp)
-EX.ticket_click("ord_cmp")
-print("ticket_cmp_back " .. EX.ord_cmp)
+-- A BUTTON A CHOICE, each clicked twice: the second click on a chosen side leaves it chosen.
+for _, b in ipairs({ "ord_sell", "ord_sell", "ord_buy", "ord_buy" }) do
+    EX.ticket_click(b)
+    print("ticket_" .. b .. " " .. EX.ord_side)
+end
+for _, b in ipairs({ "ord_ge", "ord_ge", "ord_le", "ord_le" }) do
+    EX.ticket_click(b)
+    print("ticket_" .. b .. " " .. EX.ord_cmp)
+end
 
 EX.ticket_click("ord_up")
 print("ticket_up " .. EX.ord_rung)
@@ -767,7 +763,7 @@ print("dup_refusal_cleared " .. tostring(EX.ord_refusal == nil))
 local feat = EX.feature
 EX.feature = function(k) if k == "orders" then return false end return feat(k) end
 EX.ord_side = "b"
-EX.ticket_click("ord_side")
+EX.ticket_click("ord_sell")
 print("ticket_off_side " .. EX.ord_side)
 local keep_orders = EX.orders
 EX.orders = {}

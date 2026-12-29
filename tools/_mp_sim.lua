@@ -1008,8 +1008,13 @@ function S.capture_mct(files)
 end
 
 -- skew 1 is the host, 2 and 3 the clients; skew 4 is a client changing its mind.
+-- With CFG.walk the host plays the defaults and the clients take the first two skews.
 function S.mct_value(o, skew)
     local d = o.default
+    if CFG.walk and skew < 3 then
+        if skew == 1 then return d end
+        skew = 1
+    end
     if o.type == "checkbox" or type(d) == "boolean" then
         if skew == 2 then return d end
         return not d
@@ -1377,6 +1382,22 @@ function S.click_name(m, name, label)
     S.click(m, c, label)
 end
 
+-- THE FIXED WALK, instead of the monkey: CFG.walk's names in order, each the first live component
+-- of that name on the screen, or the last one with a "$" after it. A name that is not there is
+-- skipped - the ops it reached are what check_mp_sim.py judges.
+function S.walk_through(m, round)
+    S.click_name(m, CFG.openers[1], "round " .. round .. ", machine " .. m.i .. ": opens the panel")
+    for name, last in string.gmatch(CFG.walk, "([%w_]+)(%$?)") do
+        local hit
+        for _, e in ipairs(S.walk(m.root, "", {})) do
+            if e.c.id == name and (last ~= "" or not hit) then hit = e end
+        end
+        if hit then
+            S.click(m, hit.c, "round " .. round .. ", machine " .. m.i .. ": walks to " .. hit.path)
+        end
+    end
+end
+
 function S.monkey(m, round)
     local tag = "round " .. round .. ", machine " .. m.i .. " (" .. m.faction .. ")"
     local leader = S.char(m, S.spec(m.faction).cqi * 100 + 1)
@@ -1520,7 +1541,7 @@ for round = 1, CFG.rounds or 2 do
             for _, m in ipairs(M) do S.fire(m, ev, S.rich(m, S.HUMANS[1])) end
         end)
     end
-    for _, m in ipairs(M) do S.monkey(m, round) end
+    for _, m in ipairs(M) do (CFG.walk and S.walk_through or S.monkey)(m, round) end
     -- MCT buttons and a client changing its MCT mid-campaign: one machine each.
     for _, ev in ipairs(S.local_events()) do
         S.step("round " .. round .. ": machine 2 raises " .. ev, function()

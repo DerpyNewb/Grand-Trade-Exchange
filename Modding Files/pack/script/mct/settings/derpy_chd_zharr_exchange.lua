@@ -531,13 +531,13 @@ relock()
 
 local o_feat_deep_history = m:add_new_option("feat_deep_history", "checkbox")
 o_feat_deep_history:set_text("Price history chart")
-o_feat_deep_history:set_tooltip_text("The forty-turn chart on the Trade view's second page. Off greys the page arrows and the panel stops drawing it. The history itself keeps being recorded, so turning this back on shows the turns you were away rather than a flat line.")
+o_feat_deep_history:set_tooltip_text("The forty-turn price chart on the Trade tab's Chart page. Off: the panel stops drawing it. The history itself keeps being recorded, so turning this back on shows the turns you were away rather than a flat line.")
 o_feat_deep_history:set_default_value(true)
 o_feat_deep_history:set_assigned_section("features")
 
 local o_feat_demand_shocks = m:add_new_option("feat_demand_shocks", "checkbox")
 o_feat_demand_shocks:set_text("War demand shocks")
-o_feat_demand_shocks:set_tooltip_text("A sacked or besieged settlement moving the price of what it made, and the Shaken line in the footer. Off and prices move only on supply, trade and the guild.")
+o_feat_demand_shocks:set_tooltip_text("A sacked or besieged settlement moving the price of what it made, and the Shaken line at the foot of the Trade page. Off and prices move only on supply, trade and the guild.")
 o_feat_demand_shocks:set_default_value(true)
 o_feat_demand_shocks:set_assigned_section("features")
 
@@ -549,7 +549,7 @@ o_feat_appetite_drift:set_assigned_section("features")
 
 local o_feat_orders = m:add_new_option("feat_orders", "checkbox")
 o_feat_orders:set_text("Standing orders")
-o_feat_orders:set_tooltip_text("Limit and stop orders on the Trade view's third page, filled at your turn start. Off and the page is gone and nothing fills. Orders you have already placed are kept, not cancelled, and start filling again when you turn this back on.")
+o_feat_orders:set_tooltip_text("Limit and stop orders, set beside a good's chart and filled at your turn start. Off: the Orders page is locked and nothing fills. Orders you have already placed are kept, not cancelled, and start filling again when you turn this back on.")
 o_feat_orders:set_default_value(true)
 o_feat_orders:set_assigned_section("features")
 

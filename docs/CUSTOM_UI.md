@@ -553,10 +553,12 @@ Three things follow, and each of them fails in silence:
 preview that only reads the `.twui.xml` draws the one background nobody with the mod
 installed ever sees.
 
-**`dockpoint` and `offset` on an `<image>` are cumulative, not alternatives.** CA insets its
-body by (9,3) *and* docks it Center inside a 418x530 frame; copying both shifted our body 18
-right and 6 down and left a bare strip along the right and bottom edges. The border draws over
-the body, so a full-size body layer with no dockpoint is the safe shape.
+**The `offset` of an `<image>` is its top-left corner, docked or not.** Corrected 2026-12-23; this page used to
+say that `dockpoint` and `offset` add up. In `ui3.pack`, 2,869 of the 3,863 layers docked `Center` at a size of
+their own carry exactly the offset that centres them, and none carries zero. CA's body at (9,3) inside a 418x530
+frame is one of them. A 20px cross at (5,5) docked `Center` in our 30px button draws centred in game. So write the
+offset you would write with no dockpoint, and copy CA's only when both of your sizes match CA's. For a panel's
+ground, a full-size body layer with no dockpoint is still the safe shape, because the border draws over the body.
 
 **For a bar, a rule or any solid block use `ui/skins/default/1x1_blank_white.png` with a
 `colour`.** A decorative texture squeezed to a few pixels averages out to nothing: the sparkline
@@ -610,6 +612,19 @@ build a contact sheet. Twelve candidates on one sheet answered "which of these i
 in one look, after two rounds of guessing from filenames had produced the wrong texture twice.
 
 `[[wh3-twui-arrow-direction-is-flipped-attribute]]` `[[wh3-twui-particle-colour-is-rgba]]`
+
+### Drawing a line between two points
+
+A stretched image and `SetImageRotation(index, radians)` draw a line anywhere on the screen (2026-12-28). With no pivot given, the image turns about its own centre, measured in a screenshot at 0, 45, 90 and 135 degrees.
+So `Resize` it to the line's length, `MoveTo` it so that its centre is the middle of the line, and turn it by `math.atan2(dy, dx)`. Passing
+half the width and height as the pivot moves the image away. `common.take_screenshot` leaves the interface out;
+`tools/wh3_window_grab.ps1` includes it. With a UI scale the two differ: 1600x900 for the script was 1280x720 in the picture.
+
+For a line between two points of the battlefield, `WorldSpaceToScreenSpace` gives x and y, but its `w` is the straight distance from the camera, **not** the depth.
+Work the depth out yourself, `(point - camera) . forward`, or a box drawn with it drifts off its object towards the edges of the screen. A point behind the camera has to be cut off first.
+
+A component made at runtime is sorted by the `priority` in its **layout file**. `PropagatePriority` after `CreateComponent` does not sort it again. The battle root has `box_selection` at -10,
+`tactical_map` and `unit_id_holder` at -1 and `hud_battle` at 0, so a world overlay at -3 stays under the interface.
 
 ## Text
 
@@ -770,6 +785,10 @@ panel:SetInteractive(visible)    -- follows visibility; NEVER a literal true
 **An interactive container does not swallow its children's clicks**: CA's rituals panel ships
 `agent_list`, `bottom` and `action` interactive with working children inside them.
 
+**In battle the 3D units see through it differently** (measured 2026-12-28): the unit under the pointer stays hovered, ring, outline
+and order path drawn, unless the part over it is visible as well as interactive. Opacity 0, or nothing in it to draw, still
+blocks; a hidden one does not, nor does CA's `first_person_ui` made interactive.
+
 **Interactive-while-hidden is the worse bug**: a panel-sized dead zone in the middle of the map
 that nothing on screen explains, and that no player would ever file against your mod. Write the
 flag in the one place visibility is written, from the same variable.
@@ -819,6 +838,17 @@ as the camera moves is a component with one callback and a context, nothing more
   `drag_icon` in `kislev_atamans.twui.xml`). It clips the WHOLE component, so a badge meant to
   sit over a masked face is a sibling, not a layer. The face drew round in game (build 6D8BE636).
   TWUI Studio's rasteriser has no maskimage: the preview draws that face square.
+- **A `Center` text ignores `textyoffset` except to shrink.** Seen in game 2026-12-23: a tab label with
+  `textvalign="Center" textyoffset="26.00,0.00"` in a 50px button was drawn smaller, still in the middle, on top of
+  its icon. Bottom padding from 3 to 12 px, set live, did not move the line either. For a label under an icon use
+  CA's shape, `textvalign="Bottom" textyoffset="0.00,12.00"`
+  (`hellforge_panel_unit_tab.twui.xml`).
+- **A button beside `resources_bar` needs a priority.** With 1600x900 of UI space it lands under CA's minimap frame
+  (`bar_small_top`, priority 1) and only its rim shows, though it still takes clicks (seen 2026-12-23). Priority 2 puts
+  it above the frame and below the minimap's contents (20) and the panels (40 and up); not yet confirmed in game.
+- **A text wider than its box is shrunk, then cut with "...".** Seen in game 2026-12-23. `tools/read_cuf.py` reads
+  CA's own `.cuf` fonts, and its widths matched `TextDimensions()` on seven labels to the pixel, so text fit can be
+  settled with the game shut: `read_cuf.font("body_12").width(text)`.
 - **`textyoffset` is (top, bottom) PADDING, not a shift.** CA sets both figures in 2,236 text
   blocks (`"4.00,8.00"`, `"0.00,12.00"`); a negative value is clamped to nothing (build 7F0D1A29).
   To put one line on a plate inside a taller box, centre it with no padding and size the box so
@@ -1199,6 +1229,10 @@ A **tab** is still not worth it: it needs `selected` and `selected_hover` too, d
 states again for a control that a pair of arrow buttons and a page counter already expresses.
 
 `[[wh3-hover-state-needs-transitionmap]]` `[[wh3-setstatetext-is-per-state]]`
+
+### A tab or list line without a button plate
+
+CA ships art for a line you can select: `ui/skins/default/selectable_non_button_hover_gradient.png`, a red fade to the right, and `selectable_non_button_tile_bg.png`, a dark red texture. The Resource Vault's side tabs (2026-12-24) use the fade as each tab's hover state and draw the open tab with **one** strip of both pictures, created before the tabs so it lies under them, and moved with `MoveTo`. That replaces swapping two images on every tab. A tab still needs a faint wash in its standard state, as a row does, to take the mouse. Seen in game 2026-12-24: the fade, the strip and the clicks all work.
 
 ## Effects on a runtime panel
 

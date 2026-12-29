@@ -3082,6 +3082,7 @@ def selftest():
             keys = [tuple(sorted(r.items())) for r in rows]   # junction: the whole row
         assert len(keys) == len(set(keys)), "duplicate key in %s" % table
 
+    redraw = start_redraw() if os.path.isfile(LUA_EXE) else None
     check_race_table()
     check_lua_mp()
     check_race_bind()
@@ -3089,7 +3090,7 @@ def selftest():
     check_sorting()
     check_layout()
     check_chart_geometry()
-    check_scale_far_end()
+    check_views()
     check_race_tune()
     check_no_foreign_keys(t)
     check_culture_appetites()
@@ -3099,7 +3100,6 @@ def selftest():
     check_intro_art()
     check_button_tip()
     check_key_segments()
-    check_titles()
     check_help_line_indices()
     check_trend_colours()
     check_chd_deposits_covered()
@@ -3109,6 +3109,7 @@ def selftest():
     check_layer2_sell()
     check_friendly()
     check_lua_agrees()
+    check_redraw(redraw)
     check_lua_scan()
     check_lua_appetite()
     check_lua_boons()
@@ -3131,12 +3132,10 @@ def selftest():
     check_shock_source()
     check_click_filter()
     check_click_first()
-    check_panel_cell_shows()
     check_lua_hover()
     check_lua_warehouse()
     check_lua_houses()
     check_lua_books()
-    check_house_row_display()
     check_house_flag_icon()
     check_house_discovery()
     check_save_store()
@@ -3155,9 +3154,6 @@ def selftest():
     check_features()
     check_lua_orders()
     check_holdings()
-    check_footer_literals()
-    check_footer_bounds()
-    check_header_labels()
     check_tooltips()
     check_panel_blocks_map()
     check_closes_on_end_turn()
@@ -3221,54 +3217,11 @@ TREND_GLYPH_PX = {
 }
 
 
-# THE SAME, ONE COLUMN OVER. Measured in game with TextDimensionsForText against a live
-# hdr_trend (state "standard", font body_11); every header is size 11, so one component
-# measures them all. A ~6.7px/char budget is wrong in BOTH directions here ("Commodity" 71
-# against 60, "Last 12 turns" 79 against 87), so a label not in this table is refused rather
-# than estimated, which forces a new reading whenever one changes.
-HEADER_LABEL_PX = {
-    "Commodity": 71, "Buy": 27, "Sell": 25, "Output": 45, "Trend": 38,
-    "Last 12 turns": 79, "Held / rent": 66,
-    "Largest producer": 101, "Share": 36, "Cartel premium": 94,
-    "Held": 32, "Cost": 29, "Hashut grants": 84, "Status": 38,
-    "Term": 35, "What it means": 87,
-    # THE FOUR PATRON HEADERS AND THE HOUSES VIEW'S FOUR LABELS, measured the same way. A
-    # 9.0px/char estimate overstated every one (The Council grants: 162 against 113), and a
-    # control run re-measured the older labels identically, so every figure here is comparable.
-    "Sigmar grants": 84, "The Court grants": 101, "The Council grants": 113,
-    "Myrmidia grants": 100,
-    "House": 40, "Price": 33, "Div": 26, "Seat": 28,
-}
-
-# UPPER BOUNDS, NOT MEASUREMENTS, AND KEPT IN A SEPARATE TABLE SO THEY CANNOT BE MISTAKEN FOR
-# ONE. These "<patron> grants" headers have no live TextDimensionsForText reading yet, which
-# needs the game running with the panel open.
-#
-# So they are BOUNDED at 9.0px per character, which overstated every measured header by about
-# 1.4x (Sigmar grants 117 -> 84). The patron header's box is 250px against a longest bound of
-# 216, so a label never clips, by arithmetic. What is lost is precision: replace each one with
-# a real reading the next time the panel is open, and delete its entry here.
-# AN ESTIMATE, NOT A MEASUREMENT: how much wider a header is at Large (body_16) than the reading
-# above. The author's Large screenshot of 2026-10-11 put body_12 at ~1.10x these readings
-# (Commodity 80, Output 49, Held / rent 74, Last 12 turns 89 UI px), and body_16 is 16/12 of
-# body_12: 1.47, rounded up. check_header_labels holds every Large header to it. Measure the
-# labels live at body_16 and replace this.
-LARGE_HEADER_FACTOR = 1.5
-
-HEADER_LABEL_BOUND = {
-    "Grungni grants": 126,           # 14 chars
-    "Asuryan grants": 126,            # 14 chars
-    "Khaine grants": 117,            # 13 chars
-}
-
-
 def check_trend_glyph_widths():
     """Every EX.TREND_* marker must be a string whose width in the row_trend cell was MEASURED.
 
     The Trend column is the narrowest text cell on the panel and the engine truncates it with an
-    ellipsis and no error. Nothing else catches this:
-    check_header_labels measures HEADER labels, check_help_lines measures the GUIDE columns, and
-    neither looks at what EX.trend_arrow actually returns.
+    ellipsis and no error.
 
     A px-per-character budget is deliberately NOT used: this font's advance runs 7px for "|"
     and 16px for "M", so no average describes it, and isolated glyph widths do not reproduce
@@ -3312,6 +3265,9 @@ def check_trend_colours():
     count is a reason to test a token, never evidence that it works.
     """
     from vanilla_colour_names import COLOURS
+    import read_vanilla_cache as V
+    # A TAG RESOLVES AGAINST CA'S ui_colours, so a name that table has is as good as one CA's text uses.
+    known = set(COLOURS) | {r["blue"] for r in V.load("ui_colours")[0]}
     # COMMENT LINES ARE STRIPPED FIRST: the block above TREND_UP quotes the markup, and counting
     # it would report unbalanced tags against the check's own documentation.
     lua = chr(10).join(
@@ -3324,10 +3280,10 @@ def check_trend_colours():
         "%d [[col:]] opened and %d closed - an unclosed tag bleeds its colour into the rest of "
         "the string" % (len(opens), closes))
     for name in opens:
-        assert name in COLOURS, (
-            "[[col:%s]] is not a colour CA uses anywhere in local_en.pack (%d names known). "
+        assert name in known, (
+            "[[col:%s]] is in neither CA's text nor CA's ui_colours (%d names known). "
             "A wrong name fails silently; regenerate tools/vanilla_colour_names.py if a patch "
-            "added one." % (name, len(COLOURS)))
+            "added one." % (name, len(known)))
 
 
 def check_boon_units():
@@ -3717,11 +3673,10 @@ def check_layout():
         "EX.panel_cells(). EX.layout hides by walking that union, so those cells can "
         "never be taken off screen and will draw at their last coordinates over "
         "whatever the next view puts there." % have["union"]["missing"])
-    # 9 is the real PANEL_LAYOUT* table count ("union tables=9" with PANEL_LAYOUT_ORDERS). A
-    # >= floor only catches a missing table if it is pinned to the real count.
-    assert int(have["union"]["tables"]) >= 9, (
-        "the harness found %s PANEL_LAYOUT* tables, expected at least 9 (trade, chart, "
-        "stats, offerings, houses, log, guide, the introduction, orders). One has been "
+    # 14 is the real PANEL_LAYOUT* table count. A >= floor only catches a missing table if it is pinned to it.
+    assert int(have["union"]["tables"]) >= 14, (
+        "the harness found %s PANEL_LAYOUT* tables, expected at least 14 (the shell every page carries, goods, chart, "
+        "orders, ownership, offerings, houses, funds, deals and the rest). One has been "
         "renamed out of the naming convention both this harness and EX.panel_cells depend on."
         % have["union"]["tables"])
 
@@ -3741,8 +3696,8 @@ def check_layout():
     # "--".
     pc_code = NL.join(l for l in pc_body.group(0).splitlines() if not l.lstrip().startswith("--"))
     layout_tables = re.findall(r"^EX\.(PANEL_LAYOUT\w*)\s*=\s*\{", lua_pc, re.M)
-    assert len(layout_tables) >= 9, (
-        "found %d EX.PANEL_LAYOUT* table declarations by pattern, expected at least 9 - the "
+    assert len(layout_tables) >= 14, (
+        "found %d EX.PANEL_LAYOUT* table declarations by pattern, expected at least 14 - the "
         "declaration shape (EX.PANEL_LAYOUT_X = {) changed under this regex" % len(layout_tables))
     for name in layout_tables:
         assert re.search(r"EX\." + re.escape(name) + r"\b", pc_code), (
@@ -3763,12 +3718,11 @@ def check_layout():
         + r'\s*function\(context\)(.*?)' + NL + r'\s*end,', lua_pc, re.S)
     assert click_filter, "the zharr_exchange_click listener's filter function is gone"
     filt = click_filter.group(1)
-    for name in ("ord_side", "ord_cmp", "ord_down", "ord_up", "ord_place"):
-        assert 's == "%s"' % name in filt, (
-            "%s is not in the click listener's FILTER (only checked the handler, if anywhere). "
-            "The filter decides whether the game dispatches to us AT ALL - a name missing here "
-            "is a button that draws, looks clickable, and never fires, and no geometry check "
-            "can see that from the .twui.xml alone." % name)
+    assert "EX.TICKET_BTNS[s] == true" in filt, (
+        "the order ticket's buttons are not in the click listener's FILTER (only checked the handler, if anywhere). "
+        "The filter decides whether the game dispatches to us AT ALL - a name missing there "
+        "is a button that draws, looks clickable, and never fires, and no geometry check "
+        "can see that from the .twui.xml alone.")
 
     for tag in scenes:
         assert have[tag]["clashes"] == "0", (
@@ -3793,17 +3747,17 @@ def check_layout():
             "commodity list on page 1 while the row count above stayed 0."
             % (tag, have[tag]["pstale"], have[tag].get("pfirst", "?")))
 
-    # A full window is a full window. 41 houses, 20 rows, no list built: the top fills, and
-    # the window after a prune still fills rather than showing 20 minus the 5 dropped.
+    # A full window is a full window. 41 houses, 14 rows, no list built: the top fills, and
+    # the window after a prune still fills rather than showing 14 minus the ones dropped.
     for tag in ("houses_p1", "after_prune", "after_discover"):
-        assert have[tag]["visible"] == "20", (
-            "%s drew %s rows on a page that holds 20" % (tag, have[tag]["visible"]))
+        assert have[tag]["visible"] == "14", (
+            "%s drew %s rows on a page that holds 14" % (tag, have[tag]["visible"]))
     # WITH THE LIST BUILT, ALL 41, each at its own index under a holder as tall as the list.
     assert have["houses_all"]["visible"] == "41", (
         "the built house list drew %s of 41 rows - it is drawn whole and scrolled by moving "
         "rows_holder" % have["houses_all"]["visible"])
     assert got.count("houses_all_rows 41,true,true") == 1, (
-        "a built list's row i must sit at holder y + (i-1) * ROW_PITCH, and the holder must be "
+        "a built list's row i must sit at holder y + (i-1) * its pitch (EX.PITCH), and the holder must be "
         "as tall as the list, or the rows and list_box's empty rows scroll apart")
 
     # ...and the trade view draws its commodities and NOTHING else. The count is the shipped
@@ -3903,17 +3857,12 @@ def check_layout():
             "because the previous commodity's picture is a claim about the wrong good."
             % (tag, have[tag]["icon"], want))
 
-    # THE ORDER TICKET'S ELEVEN CELLS. Same fault class as the axis labels just above: a
+    # THE ORDER TICKET'S PARTS: 25, of which 21 carry words. Same fault class as the axis labels just above: a
     # panel-level component keeps its last text forever, so charting furs and clicking away
     # would otherwise leave the furs ticket standing beside "No commodity chosen".
-    assert have["ticket_p2_text"] == "11", (
-        "%s of the ticket's 11 cells carry text with a commodity selected" % have["ticket_p2_text"])
-    # THE LEDGER PAGE DRAWS THE SAME TICKET, and the switch takes it off screen entirely.
-    assert have["ticket_p3_text"] == "11" and have["ticket_p3_shown"] == "11", (
-        "the ledger page drew %s/11 ticket cells with text and showed %s/11. With deep_history "
-        "off this page is the ONLY place the ticket can be, and without it the feature is "
-        "switched on, its page is on screen, and no order can be created at all"
-        % (have["ticket_p3_text"], have["ticket_p3_shown"]))
+    assert have["ticket_p2_text"] == "21", (
+        "%s of the ticket's 21 worded cells carry text with a commodity selected" % have["ticket_p2_text"])
+    # THE SWITCH TAKES IT OFF SCREEN ENTIRELY.
     assert have["ticket_off_shown"] == "0" and have["ticket_off_text"] == "0", (
         "with the orders switch OFF, %s ticket cells are still visible and %s still carry "
         "text. The chart page answers to deep_history, not to this switch, so the ticket has "
@@ -3923,8 +3872,7 @@ def check_layout():
 
     # THE GUARD HAS TO BE ABLE TO SAY NO. EX.in_layout is what stops EX.refresh_panel writing
     # to - and therefore SHOWING, since set_text calls SetVisible(true) - a cell the current
-    # view does not own. check_panel_cell_shows reads the guard out of the source text and so
-    # cannot tell a real guard from one that always answers true; only this can.
+    # view does not own. check_views finds a part left showing on the pages it draws; this asks the guard itself.
     assert have["inlayout_trade"] == "true", (
         "EX.in_layout says the Trade view does not carry btn_amount (%s), so the amount button "
         "is never labelled on the one view whose Buy buttons read it"
@@ -3942,29 +3890,26 @@ def check_layout():
         "furs ticket beside 'No commodity chosen'" % have["ticket_p2_blank"])
 
     # THE VISIBLE HALF, NOT JUST THE TEXT. report()'s own pstale cannot stand in for this:
-    # all eleven are named by EX.PANEL_LAYOUT_CHART on this page whether or not anything is
+    # all of them are named by EX.PANEL_LAYOUT_CHART on this page whether or not anything is
     # selected, so pstale (visible AND NOT WANTED here) reads 0 whichever way
     # clear_ticket()'s SetVisible(false) call goes - it has nothing to say about a component
-    # this page legitimately owns. A blank-but-shown ticket is eleven empty buttons sitting
+    # this page legitimately owns. A blank-but-shown ticket is ten empty buttons sitting
     # under "No commodity chosen" inviting a click that silently does nothing.
-    assert have["ticket_p2_shown"] == "11", (
-        "%s of the ticket's 11 cells are visible with a commodity selected" % have["ticket_p2_shown"])
+    assert have["ticket_p2_shown"] == "25", (
+        "%s of the ticket's 25 parts are visible with a commodity selected" % have["ticket_p2_shown"])
     assert have["ticket_p2_shown_none"] == "0", (
         "%s ticket cells are still VISIBLE with nothing selected, even though their text is "
         "blank (checked separately above). clear_ticket() must hide every one of them, not "
-        "just blank them, or the player sees eleven empty controls under 'No commodity "
+        "just blank them, or the player sees ten empty controls under 'No commodity "
         "chosen' that look like they might do something" % have["ticket_p2_shown_none"])
 
-    # THE INTRODUCTION DRAWS NO ROWS OF DATA and heads no columns, so the trade view's own
+    # THE INTRODUCTION DRAWS NO ROWS and heads no columns, so the trade view's own
     # cells are all absent from it - which makes the exit the interesting half. A cell left
     # behind here lands on top of the commodity list the player asked for by clicking Trade.
-    assert have["intro"]["visible"] != "0", (
-        "the introduction placed no rows at all. It borrows the row machinery to print prose, "
-        "so a view with nothing visible is a first-run page that draws an empty panel.")
+    assert have["intro"]["visible"] == "0", (
+        "the introduction left %s rows of the last view under its cards" % have["intro"]["visible"])
     assert have["after_intro"]["visible"] == "17", (
-        "leaving the introduction left %s rows instead of the trade view's 17 - the prose "
-        "rows are the same components the commodity list uses, so a stale one is a paragraph "
-        "sitting on a price." % have["after_intro"]["visible"])
+        "leaving the introduction left %s rows instead of the trade view's 17" % have["after_intro"]["visible"])
 
     # THE STATE MACHINE, which no scene above can see. A page that draws perfectly and shows
     # on every single opening passes every other assertion in this function.
@@ -3979,72 +3924,12 @@ def check_layout():
         "rest of the campaign. There is no dismiss button - leaving IS the dismissal - so "
         "this is the only thing that ever writes the flag.")
 
-    # THE DRAW, coming in from the trade view. Three separate things, and the middle one is
-    # what no layout scene can see.
+    # THE DRAW. Nine cards, each with a picture and its words; the first is the welcome, whose title is the page's own.
     d = have["intro_draw"]
-    # THE CEILING IS THE SHORTEST RACE'S HOLDER, and it is exactly full: nine paragraphs with a
-    # blank row between each. NOT COMMODITIES + LAYER2: LAYER2 is the Chaos Dwarf pair and every
-    # other race binds it empty, so only a Chaos Dwarf player has 19 rows. Over the cap nothing
-    # errors; the extra lines simply never appear.
-    cap = len(COMMODITIES)
-    assert d["lines"] == str(cap), (
-        "the introduction is %s lines against the %d rows a race with no Layer 2 gets. Over "
-        "the cap the extra lines never draw at all - silently, and only for the six races "
-        "that are not Chaos Dwarfs. Under it the page leaves dead space, which is the fault "
-        "the paragraph breaks were added to fix. To make room, fold a line into the two "
-        "footer strings the way the closing instruction already is."
-        % (d["lines"], cap))
-    assert d["shown"] == d["lines"], (
-        "%s rows are visible for %s lines of introduction. The rows are the SAME components "
-        "the commodity list uses, so a spare left over from the trade view is a price sitting "
-        "under a paragraph - and a row short of the text is a paragraph that never drew."
-        % (d["shown"], d["lines"]))
-    assert d["texted"] == d["want"], (
-        "%s of %s rows that should carry a paragraph actually do. A row can be visible because "
-        "EX.layout placed it and still have had nothing written into it - visible and drawn "
-        "are different questions, which is what let the chart icon's paint call be deleted "
-        "without a mutant noticing. The two rows that are blank on purpose are the paragraph "
-        "breaks, and they are excluded by counting rather than by forgiving a blank."
-        % (d["texted"], d["want"]))
-
-    want_w = re.search(r'EX\.ROW_LAYOUT_INTRO = \{.*?"row_name"\s*,\s*-?\d+\s*,'
-                       r"\s*-?\d+\s*,\s*(\d+)",
-                       io.open(LUA_SCRIPT, encoding="utf-8").read(), re.S)
-    assert want_w, "EX.ROW_LAYOUT_INTRO no longer gives row_name an explicit width"
-    assert d["width"] == want_w.group(1), (
-        "the introduction's paragraphs were drawn %spx wide against the %spx its layout table "
-        "asks for. set_text FORCES a cell visible and writes into it, so a cell that no layout "
-        "table places still draws - at whatever width the last view gave it. A paragraph in a "
-        "price column's 200px is the visible result and nothing raises."
-        % (d["width"], want_w.group(1)))
-
-    # THE PICTURES. Three separate questions, and the count is the one that has to be a
-    # literal here: the harness derives want_icon from EX.intro_lines itself, so on its own it
-    # would only ever prove the table equals itself. Nine is the design - a crest on the line
-    # that names the race, one picture per concept, and none on the closing instruction.
-    assert d["want_icon"] == "9", (
-        "%s of the introduction's lines carry a picture, not 9. The rail is a crest on the "
-        "opening line plus one icon per concept; the closing line is an instruction rather "
-        "than a concept and deliberately has none." % d["want_icon"])
-    assert d["iconed"] == d["want_icon"], (
-        "%s of %s pictures were actually painted. A cell can be visible because EX.layout "
-        "placed it and still carry nothing - or worse, still carry the commodity picture the "
-        "row was BUILT with, which is a paragraph about rent wearing a gemstone. Only the "
-        "image path tells the two apart." % (d["iconed"], d["want_icon"]))
-    assert d["bare"] == str(int(d["shown"]) - int(d["iconed"])), (
-        "%s rows put the picture away against %s that carry one, out of %s shown. A "
-        "paragraph break that keeps the last line's icon draws a floating crest in a gap."
-        % (d["bare"], d["iconed"], d["shown"]))
-
-    lua_i = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    want_x = re.search(r'EX\.ROW_LAYOUT_INTRO = \{.*?"icon"\s*,\s*(-?\d+)', lua_i, re.S)
-    assert want_x, (
-        "EX.ROW_LAYOUT_INTRO no longer places the icon cell. EX.draw_intro shows it itself, "
-        "so the pictures would still DRAW - at whatever x the previous view left them, on top "
-        "of the paragraph text.")
-    assert d["icon_x"] == want_x.group(1), (
-        "the introduction's pictures landed at x=%s against the %s its layout table asks for."
-        % (d["icon_x"], want_x.group(1)))
+    assert (d["want"], d["heads"], d["texts"], d["pics"], d["rows"]) == ("9", "8", "9", "9", "0"), (
+        "the introduction wants %s cards and drew %s headings, %s texts and %s pictures over %s rows, want 9/8/9/9/0. "
+        "A card can be on screen because EX.layout placed it and still have had nothing written into it."
+        % (d["want"], d["heads"], d["texts"], d["pics"], d["rows"]))
 
     # AND EX.refresh_panel IS WHAT CALLS THE DEALS ROW DRAW. Same shape as the EX.show check
     # below and the same reason: EX.draw_deal_row is now reachable by a harness precisely
@@ -4053,12 +3938,10 @@ def check_layout():
     # function still behaves perfectly and the page draws nothing at all. So it is read
     # statically, exactly as EX.draw_intro's caller is.
     lua_draw = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    rp = lua_draw.split("function EX.refresh_panel(", 1)[1]
-    deals_branch = rp.split(NL + "    if EX.mode == EX.MODE_DEALS then", 1)
-    assert len(deals_branch) == 2, (
-        "EX.refresh_panel has no EX.MODE_DEALS branch. The page has a layout, a row pool and "
-        "a cell function, and nothing draws it.")
-    assert "EX.draw_deal_row(" in deals_branch[1].split(NL + "    if ", 1)[0], (
+    rp = lua_draw.split("function EX.refresh_held(", 1)[1]
+    assert "EX.refresh_held" in lua_draw.split("function EX.refresh_panel(", 1)[1].split(NL + "end", 1)[0], (
+        "EX.refresh_panel no longer runs EX.refresh_held, which is where every page is drawn")
+    assert "EX.draw_deal_row(" in rp.split(NL + "end", 1)[0], (
         "EX.refresh_panel's deals branch no longer calls EX.draw_deal_row. Every assertion "
         "about that function still passes - it is correct, and unreached, which is exactly "
         "how the Cancel button shipped dead.")
@@ -4111,10 +3994,8 @@ def check_layout():
     eq_l("fwd_nav_view1", "deals", "page 1 of the Deals tab is not the deals view")
     eq_l("fwd_nav_view2", "contracts",
          "the sub-tab did not reach the contracts view - headers and tips are keyed by EX.view()")
-    eq_l("fwd_nav_nav", "1/1", "the contracts section is one page; the arrows no longer walk "
-         "into it from the deals list")
-    eq_l("fwd_nav_pointer", "true",
-         "the deals footer does not point at the Contracts tab while contract offers wait there")
+    eq_l("fwd_nav_foot", "The_price_is_agreed,_so_the_market_markup_does_not_apply_to_it./nil",
+         "the Deals page's foot")
     eq_l("contracts_p2_visible", "5",
          "the contracts page did not show its two offers and three open contracts")
     eq_l("fwd_draw_o1", "Buys_1_lot_of_Iron/in_7_turns/Take/Take/false",
@@ -4130,10 +4011,9 @@ def check_layout():
          "a contract with a faction at war must say so: every lot will settle in gold")
     eq_l("fwd_draw_name", "house_c", "the offer row does not name its counterparty")
     eq_l("fwd_draw_pastend", "false", "a pool row past the end of the page stayed visible")
-    eq_l("fwd_foot_l1", "2_contract_offers_this_turn;_3_of_6_contracts_open.",
-         "the contracts footer does not count the offers and the open contracts")
-    eq_l("fwd_foot_l2", "Lots_you_cannot_deliver_settle_in_gold_at_the_market_price.",
+    eq_l("fwd_foot_l1", "Lots_you_cannot_deliver_settle_in_gold_at_the_market_price.",
          "the contracts footer does not say what happens to a lot nobody delivers")
+    eq_l("fwd_foot_l2", "3_of_6_contracts_open", "the contracts footer does not count the open contracts")
     eq_l("fwd_full_o1", "Buys_1_lot_of_Iron/in_7_turns/Full/Full/true",
          "at six open contracts an offer's button must read Full and be greyed")
     eq_l("fwd_click_sent", "fwd/2",
@@ -4143,58 +4023,52 @@ def check_layout():
     eq_l("fwd_news_quiet", "true", "the opener's tooltip mentions contracts when none are open")
 
     # THE INDEX PAGE: the last page of the Houses tab. 21 members at 1010..1210,
-    # so the level is 1110 and two members do not fit under the index row.
+    # so the level is 1110. No list is built here, so only what fits is drawn.
     eq_l("idx_nav_view", "index", "the Index sub-tab did not land on the index view")
-    eq_l("idx_nav_nav", "1/1", "the index section is one page, not page 4 of 5 behind the list")
     eq_l("idx_nav_rows", str(have["index_p_visible"]),
          "the index page's row list and what EX.layout showed disagree")
-    eq_l("index_p_visible", "20",
-         "the index page must show the index row and as many members as fit - 19 - no more")
+    eq_l("index_p_visible", "14",
+         "the index page must show the index card and as many members as fit, no more")
     eq_l("idx_nav_first", "idx", "row 1 of the index page is not the index")
     eq_l("idx_nav_second", "skv_clan_21",
          "the members are not heaviest first. The largest house belongs at the top")
     eq_l("idx_row_name", "Index_of_21_houses", "the index row does not say how many houses it holds")
-    eq_l("idx_row_price", "1110", "the index row does not show the level as its lot price")
+    eq_l("idx_row_price", "1,110", "the index row does not show the level as its lot price")
     eq_l("idx_row_div", have.get("idx_row_divmodel"),
          "the index row's Div is not the model's dividend per lot")
     eq_l("idx_row_div", "+20", "21 houses at 1010..1210 pay 4 a share each: 5 x 84 / 21 = 20 a lot")
-    eq_l("idx_row_share", "21_houses",
-         "a fund row's Share must say how many members it holds, not a constant 100%")
-    eq_l("idx_row_held", "10__+40g",
-         "ten units are two lots at +20: the Held cell must show the units and +40g. Less is "
-         "the per-member floor paying about half what the Div column promises")
+    eq_l("idx_row_held", "10", "the index card does not show the units held")
+    eq_l("idx_row_line", "Pays_you_40_gold_a_turn",
+         "ten units are two lots at +20: the card must say 40 gold. Less is "
+         "the per-member floor paying about half what the dividend figure promises")
     eq_l("idx_row_buy", "Buy_5/Buy_5/false", "the index Buy must be live and read the lot in both states")
     eq_l("idx_row_sell", "Sell_5/Sell_5/false", "with ten units held the index Sell must be live")
     eq_l("idx_row_spark", "false", "the index row drew a sparkline it has no history for")
-    eq_l("idx_row_icon", "false", "the index row kept another row's icon")
+    eq_l("idx_row_icon", "ui/skins/default/icon_income_large.png", "the index card kept another row's icon")
     eq_l("idx_member_name", "skv_clan_21", "the first member row is not named")
-    eq_l("idx_member_price", "1210", "a member row does not show the house's own lot price")
+    eq_l("idx_member_price", "1,210", "a member row does not show the house's own lot price")
     eq_l("idx_member_share", "5%", "a member row does not show its share of the index")
     eq_l("idx_member_buttons", "0",
          "a member row's Buy or Sell is on screen. Members trade on the list pages; a button "
          "here reads as buying the index")
-    assert have.get("idx_foot_l2", "").startswith("2_smaller_houses_not_shown."), (
-        "the footer does not say two members were cut: %r" % have.get("idx_foot_l2"))
-    assert have.get("idx_foot_l1", "").startswith("Index_1110_a_lot,_21_houses."), (
-        "footer line 1 does not give the level and the member count: %r"
-        % have.get("idx_foot_l1"))
+    eq_l("idx_foot_l1", "A_new_house_joins_without_moving_the_price._One_that_dies_leaves_at_the_wind-up_rate.",
+         "the Funds page's foot, for a fund of houses")
     eq_l("idx_shut_buy", "Closed/Closed/true", "under the war lock the index Buy must grey and say Closed")
     eq_l("idx_shut_sell", "Sell_5/Sell_5/true", "with no units held the index Sell must grey")
     eq_l("idx_poor_buy", "No_gold/No_gold/true",
          "a treasury one gold short of a lot must grey the index Buy as No gold - seen in play "
          "2026-09-30: four clicks refused in the Log with nothing on screen")
-    eq_l("idx_poor_tip", "You_have_1109g;_one_lot_costs_1110g.",
+    eq_l("idx_poor_tip", "You_have_1,109_gold._One_lot_costs_1,110.",
          "the No gold tooltip must give both numbers")
     eq_l("idx_poor_exact", "Buy_5/Buy_5/false", "exactly one lot's gold must buy")
     eq_l("idx_poor_shut", "Closed/Closed/true",
          "short of gold AND under the war lock, the button must say Closed - gold is the last "
          "reason, not the first")
-    # THE HOUSE ROWS draw inside EX.refresh_panel, which no harness runs: the same helper, after
-    # the market's own refusals, so the war lock still names itself.
+    # THE HOUSE ROWS use the same helper, after the market's own refusals, so the war lock still names itself.
     src_h = io.open(LUA_SCRIPT, encoding="utf-8").read()
     assert re.search(r"local why, why_label = EX\.buy_refusal\(res\)\s*\n\s*if not why then why, "
                      r"why_label = EX\.gold_short\(EX\.buy_price\(res\)\) end\s*\n\s*set_text\(row, "
-                     r"\"btn_buy\", why_label or \(\"Buy \" \.\. lot\)\)", src_h), (
+                     r"\"btn_buy\", why_label or \(\"Buy \" \.\. EX\.comma\(lot\)\)\)", src_h), (
         "the house rows' Buy no longer greys on an empty treasury (EX.gold_short after "
         "EX.buy_refusal, before the label is written)")
     eq_l("idx_click_sent", "idx/b5,idx/s5",
@@ -4203,8 +4077,7 @@ def check_layout():
     eq_l("idx_click_selected", "nil", "a name click on the index page picked a commodity")
     eq_l("idx_none_buy", "No_index/No_index/true", "one house of your culture is not an index")
     eq_l("idx_none_rows", "1", "with no index the page must still draw its one row")
-    eq_l("idx_none_l1", "No_index:_fewer_than_two_houses_of_your_people_are_listed.",
-         "with no index the footer must say why")
+    eq_l("idx_none_line", "Fewer_than_two_of_your_houses_are_listed.", "with no index the card must say why")
 
     # THEMED FUNDS ON THE FUNDS TAB.
     mx = int(have["fund_rows_max"])
@@ -4216,14 +4089,10 @@ def check_layout():
     eq_l("fund_rows_sel", "1", "entering the tab must select the house index, whatever was left")
     eq_l("fund_row_idx", "[[col:yellow]]Index_of_21_houses[[/col]]",
          "the fund whose members are listed must have its name in yellow")
-    eq_l("fund_row_ishare", "21_houses", "the index row's Share must count its houses")
-    eq_l("fund_row_share", "3_goods", "a goods fund's Share must count its goods")
-    assert have.get("fund_ifoot_l1", "").startswith(
-        "Listing_the_index:_21_houses_of_your_people._1110_a_lot;_you_hold_0_units,_worth_0g."), (
-        "with a choice of funds, the footer must open with what is listed: %r"
-        % have.get("fund_ifoot_l1"))
+    eq_l("fund_row_iline", "Every_house_of_your_people,_in_one_lot", "the index card's second line")
+    eq_l("fund_row_line", "3_goods", "a goods fund's card must count its goods")
     eq_l("fund_row_name", "Tg", "a themed fund's row does not carry its name")
-    eq_l("fund_row_div", "-", "a goods fund showed a dividend")
+    eq_l("fund_row_div", "[[col:ui_font_faded_grey_beige]]-[[/col]]", "a goods fund showed a dividend")
     eq_l("fund_row_buy", "Buy_5/Buy_5/false", "a themed fund's Buy is not live")
     assert have.get("fund_row_tip", "").startswith("Holds_Iron,_Timber_and_Salt."), (
         "the fund name's tooltip does not list its goods by display name: %r"
@@ -4239,108 +4108,88 @@ def check_layout():
     eq_l("fund_gm_share", "19%", "a goods member's share is not its price over the sum")
     eq_l("fund_gm_buttons", "false", "a member row left a live-looking Buy on the Funds page")
     eq_l("fund_gm_sel", "[[col:yellow]]Tg[[/col]]", "the selected fund's name is not in yellow")
-    eq_l("fund_gfoot_l1", "Listing_Tg:_Timber,_Iron_and_Salt._1033_a_lot;_you_hold_0_units,_worth_0g.",
-         "the goods fund's footer line 1")
-    eq_l("fund_gfoot_l2",
+    eq_l("fund_gfoot_l1",
          "Goods_nothing_makes_leave_the_fund_at_their_price,_and_rejoin_when_made_again.",
          "the goods fund's rule")
     eq_l("fund_hfund_n", str(mx), "a house fund's members must fill the page")
-    assert have.get("fund_hfund_l1", "").startswith("Listing_Th:_20_houses_of_the_Zz._"), (
-        "a house fund's footer must open with its houses and whose they are: %r"
-        % have.get("fund_hfund_l1"))
     eq_l("fund_hfund_sel", "3", "the house fund was not selected")
-    cut = 20 - (mx - 3)
-    assert have.get("fund_hfund_l2", "").startswith("%d_smaller_houses_not_shown." % cut), (
-        "the house fund's footer does not count the %d cut members: %r"
-        % (cut, have.get("fund_hfund_l2")))
     eq_l("fund_click_sent", "idx/b5@t_goods,idx/s5",
          "a fund's Buy must send its id on the idx op, the index's none, a member's nothing")
     eq_l("fund_reset_sel", "1", "coming back to the Funds tab kept the last selection")
     eq_l("fund_nofund_buy", "No_fund/No_fund/true", "an empty house fund's Buy is not refused")
     eq_l("fund_hidden_fd2", "false", "a fund row stayed on screen off the Funds page")
     fcode = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    assert '": Funds"' in fcode and '": Index"' not in fcode, "the page title still reads Index"
+    assert 'index = { "Funds", ' in fcode, "the Funds page's title is gone"
 
     # THE BONDS PAGE: after the index. Turn 10, 4000g in the treasury, three
     # offers and three positions - a loan due next turn, a bond at war with you, a matured bond
     # 500g behind. Rows are the offers, then bonds, then loans, whatever order they were taken in.
     eq_l("bd_nav_pages", "2/1/2", "the bonds page must be there with the switch on, gone with "
          "it off and nothing open, and there again while a bond or loan is open")
-    eq_l("bd_nav_gone", "bonds/index/1/1/false", "standing on the bonds page when it goes must "
-         "show the index, the last section left, count it as one page, and stop being bonds - "
+    eq_l("bd_nav_gone", "bonds/index/false", "standing on the bonds page when it goes must "
+         "show the index, the last section left, and stop being bonds - "
          "EX.panel_layout and EX.refresh_panel both ask EX.on_bonds before EX.on_index")
-    eq_l("bd_nav_lay", "true/true", "the bonds page must use the Deals tab's layouts: its offer "
+    eq_l("bd_nav_lay", "true", "the bonds page must use the Deals tab's cards: its offer "
          "sentence and its one button have no place on the Houses row")
     eq_l("bd_nav_view", "bonds", "the Bonds sub-tab did not land on the bonds page")
-    eq_l("bd_nav_nav", "1/1", "the bonds section is one page")
-    # THE SUB-TABS AS DRAWN: label and greyed-or-live per slot, else hidden. The
-    # section on screen and a locked one are greyed; a view with fewer sections hides the rest.
-    eq_l("sub_draw_contracts", "Deals:on,Contracts:off,hidden",
-         "the Deals tab's sub-tabs: the section on screen greyed, the other live, and the third "
+    # THE SUB-TABS AS DRAWN: label and greyed-or-live per slot, else hidden, then the word on the lit plate that marks
+    # the section on screen. Only a locked one is greyed; a view with fewer sections hides the rest.
+    eq_l("sub_draw_contracts", "Deals:on,Contracts:on,hidden/Contracts",
+         "the Deals tab's sub-tabs: both live, the lit plate on the section on screen, and the third "
          "slot hidden - it is placed, because the bonds page shares this layout")
-    eq_l("sub_draw_locked", "Houses:on,Funds:off,Bonds:off",
+    eq_l("sub_draw_locked", "Houses:on,Funds:on,Bonds:off/Funds",
          "with bonds off and none held the Bonds sub-tab must grey, and the index show as current")
     eq_l("sub_draw_tip", "Bonds_and_loans_are_switched_off_in_this_campaign's_settings.",
          "a locked sub-tab must say why, not invite a click that does nothing")
-    eq_l("sub_draw_bonds", "Houses:on,Funds:on,Bonds:off", "the bonds page's sub-tabs")
+    eq_l("sub_draw_bonds", "Houses:on,Funds:on,Bonds:on/Bonds", "the bonds page's sub-tabs")
     eq_l("sub_draw_tip3", "You_are_looking_at_this_page.", "the current sub-tab's tooltip")
     assert have.get("sub_draw_tip2", "").startswith("Funds||"), (
         "a live sub-tab's tooltip must name the section and say what is on it: %r"
         % have.get("sub_draw_tip2"))
-    eq_l("sub_draw_trade", "Goods:off,Chart:on,Orders:on",
-         "Trade's section buttons: Goods greyed as the page on screen, Chart and Orders live")
-    eq_l("sub_draw_stats", "hidden,hidden,hidden", "a view with no sections showed a sub-tab")
+    eq_l("sub_draw_trade", "Goods:on,Chart:on,Orders:on/Goods",
+         "Trade's section buttons: all live, the lit plate on Goods")
+    eq_l("sub_draw_stats", "hidden,hidden,hidden/hidden", "a view with no sections showed a sub-tab")
     eq_l("bd_nav_rows", "6", "the bonds page must list three offers and three positions")
     eq_l("bonds_p_visible", "6", "EX.layout did not show the six bond rows")
-    eq_l("bd_draw_o1", "Borrows_3000g_for_8_turns/+60g/2.0%/in_8_turns/Lend/Lend/false",
+    eq_l("bd_draw_o1", "Borrows_3,000_gold_for_8_turns/[[col:green]]+60[[/col]]/2.0%/in_8_turns/Lend/Lend/false",
          "a bond issue you can pay for must read Lend and be live")
-    eq_l("bd_draw_o2", "Borrows_5000g_for_6_turns/+150g/3.0%/in_6_turns/No_gold/No_gold/true",
+    eq_l("bd_draw_o2", "Borrows_5,000_gold_for_6_turns/[[col:green]]+150[[/col]]/3.0%/in_6_turns/No_gold/No_gold/true",
          "a bond issue over your treasury must read No gold and be greyed")
-    eq_l("bd_draw_o3", "Lends_2000g_for_5_turns/-40g/2.0%/in_5_turns/Borrow/Borrow/false",
+    eq_l("bd_draw_o3", "Lends_2,000_gold_for_5_turns/[[col:red]]-40[[/col]]/2.0%/in_5_turns/Borrow/Borrow/false",
          "a loan offer must read Borrow and be live, whatever your treasury")
-    eq_l("bd_draw_pos_p1", "Owes_you_3000g/+60g/2.0%/in_4_turns/At_war/At_war/true",
+    eq_l("bd_draw_pos_p1", "Owes_you_3,000_gold/[[col:green]]+60[[/col]]/2.0%/in_4_turns/At_war/At_war/true",
          "a bond with a house at war with you must say At war, greyed, and bonds come before "
          "loans")
-    eq_l("bd_draw_pos_p2", "Owes_you_500g/-/-/overdue/Behind/Behind/true",
+    eq_l("bd_draw_pos_p2", "Owes_you_500_gold/[[col:ui_font_faded_grey_beige]]-[[/col]]/-/overdue/Behind/Behind/true",
          "a matured bond still owed must show the arrears, no payment, overdue and Behind")
-    eq_l("bd_draw_pos_p3", "You_owe_2000g/-40g/2.0%/next_turn/Paying/Paying/true",
+    eq_l("bd_draw_pos_p3", "You_owe_2,000_gold/[[col:red]]-40[[/col]]/2.0%/next_turn/Paying/Paying/true",
          "a loan due next turn must say so, Paying, greyed, and sit after the bonds")
     eq_l("bd_draw_pos_pastend", "false", "a bond row past the list must be hidden")
-    eq_l("bd_foot_l1", "3_offers_this_turn;_2_of_6_bonds_and_1_of_6_loans_open.",
-         "the bonds footer does not count the offers and the two sides open")
-    eq_l("bd_foot_l2", "Net_-40g_a_turn._If_a_house_dies,_its_bond_pays_the_wind-up_rate_and_"
-         "its_loan_falls_due.", "the net a turn must leave out the bond at war and the matured "
-         "one, and the footer must give the death rule")
-    eq_l("bd_full_o1", "Borrows_3000g_for_8_turns/+60g/2.0%/in_8_turns/Full/Full/true",
+    eq_l("bd_foot_l1", "Net_-40_gold_a_turn.__2_of_6_bonds_and_1_of_6_loans_open.",
+         "the net a turn must leave out the bond at war and the matured one, and the footer must count the two sides "
+         "open")
+    eq_l("bd_foot_l2", "If_a_house_dies,_its_bond_pays_the_wind-up_rate_and_its_loan_falls_due.",
+         "the footer must give the death rule")
+    eq_l("bd_full_o1", "Borrows_3,000_gold_for_8_turns/[[col:green]]+60[[/col]]/2.0%/in_8_turns/Full/Full/true",
          "at six bonds open an issue must read Full and be greyed")
-    eq_l("bd_full_o3", "Lends_2000g_for_5_turns/-40g/2.0%/in_5_turns/Borrow/Borrow/false",
+    eq_l("bd_full_o3", "Lends_2,000_gold_for_5_turns/[[col:red]]-40[[/col]]/2.0%/in_5_turns/Borrow/Borrow/false",
          "six bonds open must not close the loan side")
-    eq_l("bd_off_l1", "New_bonds_and_loans_are_switched_off;_the_ones_you_hold_still_pay.",
+    eq_l("bd_off_l1", "New_bonds_and_loans_are_switched_off._The_ones_you_hold_still_pay.",
          "with the switch off the footer must say the positions still pay")
     eq_l("bd_off_view", "bonds", "with the switch off and a position open the page must stay")
-    # THE POOL IS MEASURED, not copied: the harness mirrors EX.build_panel's loop, so a pool
-    # cut short there is invisible to every scene above. Read the loop's bound out of the
-    # shipped source and compare it with the most rows the page asked for.
-    src = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    m = re.search(r'for i = 1, ([^\n]+?) do\s*\n\s*holder:CreateComponent\(EX\.ROW \.\. "_bd" \.\. i',
-                  src)
-    assert m, "EX.build_panel no longer creates the _bd row pool"
-    expr = (m.group(1).replace('EX.opt("bond_max")', have["bd_pool_bond_max"])
-            .replace("EX.BOND_OPEN_MAX", have["bd_pool_open_max"]))
-    assert re.fullmatch(r"[0-9 +*()]+", expr), "cannot evaluate the pool bound %r" % m.group(1)
-    pool = eval(expr)
-    assert pool >= int(have["bd_pool_rows"]), (
-        "EX.build_panel creates %d bond rows and the page can ask for %s - the rows past the "
-        "pool have no component and never draw" % (pool, have["bd_pool_rows"]))
+    # THE POOL IS THE SHIPPED ONE: the harness runs EX.build_panel and counts what it made.
+    assert int(have["bd_pool_pool"]) >= int(have["bd_pool_rows"]), (
+        "EX.build_panel creates %s bond cards and the page can ask for %s - the rows past the "
+        "pool have no component and never draw" % (have["bd_pool_pool"], have["bd_pool_rows"]))
     eq_l("bd_click_sent", "bond/1,bond/3", "an offer's button must send bond/<its index>; a "
          "greyed position's button and a name click must send nothing")
-    eq_l("bd_cash_live", "Owes_you_3000g/+60g/2.0%/in_4_turns/Cash_in/Cash_in/false",
+    eq_l("bd_cash_live", "Owes_you_3,000_gold/[[col:green]]+60[[/col]]/2.0%/in_4_turns/Cash_in/Cash_in/false",
          "a bond the house can repay must offer a live Cash in")
-    eq_l("bd_cash_tip", "Take_2880g_now_instead_of_3240g_over_4_turns.",
+    eq_l("bd_cash_tip", "Take_2,880_gold_now_instead_of_3,240_over_4_turns.",
          "the Cash in tooltip must give what you get now and what waiting pays")
-    eq_l("bd_cash_poor", "Owes_you_3000g/+60g/2.0%/in_4_turns/Cash_in/Cash_in/true",
+    eq_l("bd_cash_poor", "Owes_you_3,000_gold/[[col:green]]+60[[/col]]/2.0%/in_4_turns/Cash_in/Cash_in/true",
          "a house short of the gold must grey Cash in")
-    eq_l("bd_cash_ptip", "The_house_cannot_pay_2880g_right_now.", "a greyed Cash in must say why")
+    eq_l("bd_cash_ptip", "The_house_cannot_pay_2,880_gold_right_now.", "a greyed Cash in must say why")
     eq_l("bd_cash_sent", "bcash/2", "Cash in must send the bond's own index in EX.bonds, once, "
          "and a greyed one nothing")
     eq_l("bd_news_due", "true", "the opener's tooltip does not say a loan falls due next turn")
@@ -4350,27 +4199,39 @@ def check_layout():
     # Trade view's "shut" tooltip - what a war lock leaves on the shared btn_buy - so a draw
     # that does not write the button's state both ways fails here. The tithe scenes are the
     # iron row at 50 and then 120 held against a tier of 90, on turn 10 of a turn-12 deadline.
+    # ONLY A ROW THAT CAN SACRIFICE HAS A BUTTON: the last figure is whether it is on screen.
+    dim = "[[col:ui_font_faded_grey_beige]]%s[[/col]]"
+    lit = "[[col:green]]%s[[/col]]"
     want_offer = {
-        "offer_tithe_short": ("90", "Need_40", "Insufficient/Insufficient", "true",
-                              "The_tithe_is_9"),
-        "offer_tithe_pay": ("90", "Due:_2_turns", "Pay_tithe/Pay_tithe", "false",
-                            "Pay_the_tithe:"),
-        "offer_ready": ("30", "Ready", "Sacrifice/Sacrifice", "false", "Burn_30_Gemsto"),
-        "offer_short": ("30", "Need_25", "Insufficient/Insufficient", "true",
-                        "An_offering_ta"),
-        "offer_active": ("30", "3_turns_left", "Active/Active", "true", "This_offering'"),
+        "offer_tithe_short": (dim % "90", dim % "Need_40", "Insufficient/Insufficient", "true",
+                              "The_tithe_is_9", "false"),
+        "offer_tithe_pay": ("90", lit % "Due:_2_turns", "Pay_tithe/Pay_tithe", "true",
+                            "Pay_the_tithe:", "false"),
+        "offer_ready": ("30", lit % "Ready", "Sacrifice/Sacrifice", "false", "Burn_30_Gemsto", "true"),
+        "offer_short": (dim % "30", dim % "Need_25", "Insufficient/Insufficient", "true",
+                        "An_offering_ta", "false"),
+        "offer_active": ("30", lit % "3_turns_left", "Active/Active", "true", "This_offering'", "false"),
     }
     for tag, want in sorted(want_offer.items()):
         o = have[tag]
-        got = (o["cost"], o["status"], o["btn"], o["off"], o["tip"])
+        got = (o["cost"], o["status"], o["btn"], o["off"], o["tip"], o["shown"])
         assert got == want, (
-            "%s drew cost/status/button/greyed/tooltip %r, want %r. A tithe row that draws the "
-            "ordinary offering sends the player to click a button that pays something else; a "
-            "button that keeps the Trade view's greyed state shuts the altar for the whole of a "
-            "war." % (tag, got, want))
-    assert have["offer_footer_tithe"] == "true" and have["offer_footer_none_tithe"] == "false", (
-        "the offerings footer named a tithe %s with one pending and %s with none"
-        % (have["offer_footer_tithe"], have["offer_footer_none_tithe"]))
+            "%s drew cost/status/button/greyed/tooltip/on screen %r, want %r. A button on a good a tithe is due in "
+            "pays the tithe, not an offering; a button that keeps the Trade view's greyed state shuts the altar for "
+            "the whole of a war." % (tag, got, want))
+    # THE TITHE'S CARD: payable, short, and gone; and the word on the rail with it.
+    for tag, want in (
+            ("tithe_pay", ("[[col:red]]The_altar_demands_90_Iron[[/col]]",
+                           "2_turns_left._You_hold_120._Paying_earns_12_turns_of_favour:_+4_armour,_all_armies.",
+                           "Pay_the_tithe/Pay_the_tithe/false", "Due")),
+            ("tithe_short", ("[[col:red]]The_altar_demands_90_Iron[[/col]]",
+                             "2_turns_left._You_hold_50._Unpaid,_the_wrath_lasts_8_turns.",
+                             "Need_40/Need_40/true", "Due"))):
+        got = tuple(have[tag][k] for k in ("head", "line", "btn", "badge"))
+        assert got == want, "%s drew %r, want %r" % (tag, got, want)
+    gone = have["tithe_none"]
+    assert (gone["head"], gone["line"], gone["btn"].split("/")[0], gone["badge"]) == ("hidden",) * 4, (
+        "with no tithe due its card or its word on the rail stayed on screen: %r" % gone)
     # THE GUIDE'S LIVE LINES: five of them, each equal to its literal at the defaults, and the
     # rent and offering lines following a moved setting and a made offering (31 is the first
     # escalation step past 30, float32 or not - see EX.offer_cost).
@@ -4379,7 +4240,7 @@ def check_layout():
         "%s of %s live guide lines equal their literal at the defaults (want 5 of 5). The "
         "literal is what check_help_lines measures and bind_race rewrites; a builder that "
         "drifts from it ships wording nobody checked." % (hl["same"], hl["n"]))
-    assert hl["rent"] == "1.5g" and hl["offer"] in ("Burn_34_", "Burn_35_"), (
+    assert hl["rent"] == "1.5_" and hl["offer"] in ("Burn_34_", "Burn_35_"), (
         "with rent at 1.5 and three offerings made, the guide read %r / %r. It is still "
         "printing the default." % (hl["rent"], hl["offer"]))
     # THE HELD CELL'S TOOLTIP. Iron at 40, 340 and 600 held against the 100/300/600 levels.
@@ -4411,84 +4272,65 @@ def check_layout():
     assert "EX.refresh_button_tip()" in rp[:400], (
         "EX.refresh_panel no longer rewrites the opener's tooltip, so a deal taken or a "
         "tithe paid mid-turn leaves it announcing something that is gone")
-    trade_rows = rp[rp.rindex("local why, why_label = EX.buy_refusal(res)"):]
-    assert 'set_tip(find_uicomponent(row, "row_hold"), EX.hold_tip(res))' in trade_rows, (
+    trade_rows = lua_draw.split("function EX.draw_trade_row(", 1)[1].split(NL + "end", 1)[0]
+    assert 'row_tip(row, "row_hold", EX.hold_tip(res))' in trade_rows, (
         "the Trade rows no longer give the Held cell its per-row tooltip - the scene above "
         "passes on a function nothing calls")
-    # THE LEDGER'S CANCEL BUTTON carries its own tooltip. Read statically: the ledger rows are
-    # drawn inside EX.refresh_panel, and unwritten the button wore the row file's "Buy a lot".
-    ledger = rp.split(NL + "            elseif orders then", 1)
-    assert len(ledger) == 2 and "EX.TIP_CANCEL)" in ledger[1].split(
-            NL + "            else" + NL, 1)[0], (
-        "the ledger's Cancel button no longer gets EX.TIP_CANCEL - it shows the row file's "
-        "static 'Buy a lot' tooltip over a button that cancels an order")
-    offer_branch = rp.split(NL + "            if offer then", 1)
-    assert len(offer_branch) == 2 and "EX.draw_offer_row(" in offer_branch[1].split(
-            NL + "            elseif ", 1)[0], (
-        "EX.refresh_panel's offerings branch no longer calls EX.draw_offer_row - the scenes "
+    # THE LEDGER'S CANCEL BUTTON carries its own tooltip; unwritten it wore the row file's "Buy a lot".
+    ledger = lua_draw.split("function EX.draw_order_row(", 1)[1].split(NL + "end", 1)[0]
+    assert "EX.TIP_CANCEL" in ledger, "the ledger's Cancel button no longer gets EX.TIP_CANCEL"
+    assert "each(EX.draw_offer_row)" in rp.split(NL + "end", 1)[0], (
+        "EX.refresh_held no longer calls EX.draw_offer_row - the scenes "
         "above pass on a function nothing draws with.")
 
     # THE PANEL GROWS WITH THE SCREEN (spec
     # docs/superpowers/specs/2026-09-24-exchange-ui-scale-design.md). The box is the largest
-    # 16:9 that fits, clamped to 1600..2560; every table above is its 1600x900 end. Expected
+    # 16:9 that fits, clamped to 1600..2560; every table above is its 1600x900 end. The rail keeps
+    # its 242 and the page beside it, 906 by 736, grows. Expected
     # values are sc(v) = floor((v * box + 800) / 1600) worked by hand, not read off the Lua.
-    fits = {"1280x720": "1600 920 736 20", "1600x900": "1600 920 736 20",
-            "1920x1080": "1920 1104 883 25", "1920x1200": "1920 1104 883 25",
-            "2560x1440": "2560 1472 1178 35", "3840x2160": "2560 1472 1178 35",
-            "5120x1440": "2560 1472 1178 35",
+    fits = {"1280x720": "1600 1148 736", "1600x900": "1600 1148 736",
+            "1920x1080": "1920 1329 883", "1920x1200": "1920 1329 883",
+            "2560x1440": "2560 1692 1178", "3840x2160": "2560 1692 1178",
+            "5120x1440": "2560 1692 1178",
             # 21:9 AT 1080p: HEIGHT-LED. A box read off the width alone is 2560 and a 1178px
             # panel on a 1080px screen - the one screen shape that tells min() from sw.
-            "2560x1080": "1920 1104 883 25"}
+            "2560x1080": "1920 1329 883"}
     for scr, want in sorted(fits.items()):
         f = have["fit_" + scr]
-        got = "%s %s %s %s" % (f["box"], f["pw"], f["ph"], f["rows"])
+        got = "%s %s %s" % (f["box"], f["pw"], f["ph"])
         assert got == want, (
-            "EX.fit on a %s screen gave box/panel w/panel h/rows %s, want %s" % (scr, got, want))
+            "EX.fit on a %s screen gave box/panel w/panel h %s, want %s" % (scr, got, want))
     for tag in ("far_p1", "near_again"):
         assert (have[tag]["clashes"], have[tag]["stale"], have[tag]["pstale"]) == (
             "0", "0", "0"), (
             "%s: clashes=%s stale=%s pstale=%s - the grown layout left rows or cells on top of "
             "each other" % (tag, have[tag]["clashes"], have[tag]["stale"], have[tag]["pstale"]))
-    assert have["far_p1"]["visible"] == "35", (
-        "41 houses in a 35-row window drew %s; EX.MAX_ROWS must follow the panel's height"
+    assert have["far_p1"]["visible"] == "27", (
+        "41 houses in a 27-row window drew %s; EX.MAX_ROWS must follow the panel's height"
         % have["far_p1"]["visible"])
-    # 3840x2160: box 2560, panel 1472x1178 at (3840-1472)/2, (2160-1178)/2. close_button sticks
-    # right (876 + 552), footers move down by E = 442, hdr_name (184 on the Houses view the
-    # scene is on, so 294) and the tabs widen, hdr_spark
-    # keeps the sparkline's 108, the row's name lands under its header (32 + 54), and the
-    # divider widens from its .twui.xml 868.
-    want_geo = {"pw": "1472", "ph": "1178", "px": "1184", "py": "491", "close_x": "1428",
-                "footer_y": "1078", "hdr_name_x": "86", "hdr_name_w": "294",
-                "hdr_spark_w": "108", "tab_w": "173", "row_name_x": "86",
-                "divider_w": "1389", "rows": "35",
-                # footers widen from their .twui.xml 880 (sc = 1408), and the panel, the holder
-                # and the row are resized WITHOUT their children - CA's Resize defaults to
-                # resizing them too, which would stretch every cell place() gives no width.
-                "footer_w": "1408", "kids": "false/false/false"}
+    # 3840x2160: box 2560, panel 1692x1178 at (3840-1692)/2, (2160-1178)/2, a row sc(870). The panel, the holder and
+    # the row are resized WITHOUT their children - CA's Resize defaults to resizing them too, which would stretch
+    # every cell place() gives no width.
+    want_geo = {"pw": "1692", "ph": "1178", "px": "1074", "py": "491", "row_w": "1392", "rows": "27",
+                "kids": "false/false/false"}
     for key, v in sorted(want_geo.items()):
         assert have["far_geo"][key] == v, (
             "at 3840x2160 %s is %s, want %s - see the growth rule, spec section 3"
             % (key, have["far_geo"][key], v))
     assert (have["near_again"]["visible"], have["near_again_pw"], have["near_again_ph"]) == (
-        "20", "920", "736"), (
+        "14", "1148", "736"), (
         "back at 1600x900 the panel is %sx%s with %s rows - it did not shrink back when the "
         "screen did" % (have["near_again_pw"], have["near_again_ph"],
                         have["near_again"]["visible"]))
 
     # THE LARGE SIZE. 1920x1080 at 4/3 is the 1600x900 layout zoomed, worked by
-    # hand with z(v) = (4v + 1) // 3: panel 920x736 -> 1227x981 centred at 346,49; close 876 ->
-    # 1168; footer 636 -> 848; a row's name 20 + 34 -> 27 + 45; the pitch z(28) = 37 and twenty
-    # rows of it, not z(20 * 28) = 747, which is the drift EX.pitch exists to stop; a row
-    # z(880) x z(40). Nothing this pass placed lands outside the panel.
+    # hand with z(v) = (4v + 1) // 3: panel 1148x736 -> 1531x981 centred at 194,49; the houses' pitch z(34) = 45 and
+    # thirteen of it 585, not z(13 * 34) = 589, which is the drift EX.row_h's note is about; a row z(870).
     lg = have["large_p1"]
-    assert (lg["visible"], lg["clashes"], lg["stale"], lg["pstale"]) == ("20", "0", "0", "0"), (
-        "Large on 1920x1080: visible/clashes/stale/pstale %s/%s/%s/%s, want 20/0/0/0"
+    assert (lg["visible"], lg["clashes"], lg["stale"], lg["pstale"]) == ("14", "0", "0", "0"), (
+        "Large on 1920x1080: visible/clashes/stale/pstale %s/%s/%s/%s, want 14/0/0/0"
         % (lg["visible"], lg["clashes"], lg["stale"], lg["pstale"]))
-    # span: row 20 sits 19 * 37 = 703 under row 1, where z(19 * 28) would put it at 709.
-    want_large = {"pw": "1227", "ph": "981", "px": "346", "py": "49", "pitch": "37",
-                  "span": "703",
-                  "row_w": "1173", "row_h": "53", "holder_h": "740", "close_x": "1168",
-                  "footer_y": "848", "name_x": "72", "outside": "0"}
+    want_large = {"pw": "1531", "ph": "981", "px": "194", "py": "49", "pitch": "45", "span": "585", "row_w": "1160"}
     for key, v in sorted(want_large.items()):
         assert have["large_geo"][key] == v, (
             "Large at 1920x1080: %s is %s, want %s - see EX.SIZES" % (
@@ -4504,159 +4346,67 @@ def check_layout():
     print("  layout: %d scenes, no two rows share a y, no row and no panel cell outlives "
           "its view (prune, discovery, a view change and the chart page all covered); "
           "chart axes drawn at 6/4/0 labels and the icon follows the selection; the "
-          "introduction fills all %d rows and paints 9 pictures, %d put away; and a deals row "
+          "introduction draws its nine cards; and a deals row "
           "draws its counterparty, its icon and a Take button greyed on the side the player "
           "pays on, in both button states"
-          % (len(scenes), cap, cap - 9))
+          % len(scenes))
 
 
-def check_scale_far_end():
-    """THE LAYOUT AT 2560x1440, from the same rule the Lua runs (EX.grow).
+def has_studio():
+    """TWUI Studio draws the previews; its licence keeps it out of the public repo."""
+    import preview_guilds_panel
+    return os.path.isdir(preview_guilds_panel.STUDIO)
 
-    The panel grows with the screen (spec
-    docs/superpowers/specs/2026-09-24-exchange-ui-scale-design.md). The layout tables in the Lua
-    are the 1600x900 end and every other check reads them there. This re-derives the far end in
-    Python from the growth sets AS THE LUA DECLARES THEM, so an edit to those sets is what gets
-    checked, and asserts per table: every cell inside its panel or row; no two cells overlapping
-    that do not already overlap at 1600x900; the sparkline header still exactly the sparkline's
-    width; and on the chart page, everything under the plot still under it and above the
-    footers. Rows against the footers is swept over every box from 1600 to 2560, because the
-    row count is a floor and so not linear in the box.
 
-    check_layout() runs the real EX.layout at 3840x2160 against a stub and pins a dozen
-    coordinates; this is the part a stub cannot give, every cell of every table at once.
+def start_redraw():
+    """tools/check_exchange_redraw.py takes half a minute, so check() starts it first and reads it last."""
+    import subprocess
+    return subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                          "check_exchange_redraw.py"), LUA_SCRIPT],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True)
+
+
+def check_redraw(run=None):
+    """WHAT A ROW REMEMBERS IS WHAT A FULL REDRAW WOULD DRAW."""
+    if not os.path.isfile(LUA_EXE):
+        print("  (skipped the redraw walks: no lua.exe)")
+        return
+    if not has_studio():
+        print("  (skipped the redraw walks: no TWUI_Studio)")
+        return
+    run = run or start_redraw()
+    out = run.communicate()[0]
+    assert run.returncode == 0, out[-1200:]
+
+
+def check_views():
+    """EVERY PAGE, DRAWN FROM THE SHIPPED LUA AND MEASURED IN THE GAME'S OWN FONTS.
+
+    tools/preview_exchange.py runs the real EX.build_panel, EX.layout and EX.refresh_panel on stub components built from
+    our .twui.xml files, for some fifty boards - every view, every race, empty pages, switched-off features, the longest
+    names and the largest numbers - and audits what they left on screen: a line over its box or cut short, two lines
+    running together, a control under another, anything off the panel or out of its row, a heading off its column, a
+    label the mouse would wipe, a part the page does not name. It also opens every page from every other.
+
+    Four panels: each size at its narrowest and at its widest (EX.BOX_MIN, EX.BOX_MAX). It replaces six checks that
+    estimated the same things at 6.7px a character. Its own planted faults run first, so a clean page means something.
     """
-    import gen_exchange_ui as U
-    lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
-
-    def members(var):
-        m = re.search(r"^EX\." + var + r" = \{(.*?)\}", lua, re.S | re.M)
-        assert m, "EX.%s is gone - the far-end check has no growth rule to read" % var
-        return dict(re.findall(r"(\w+)\s*=\s*(true|[\d.]+)", m.group(1)))
-
-    fixed, right, cy = members("GROW_FIXED"), members("GROW_RIGHT"), members("GROW_CHART_Y")
-    base_w = dict((k, int(v)) for k, v in members("GROW_BASE_W").items())
-    assert fixed and right and cy and base_w, "a growth set parsed empty - the regex is stale"
-    sizes = {}
-    for root in (U.build_panel(), U.build_row()):
-        for c in root.walk():
-            sizes.setdefault(c.name, (c.w, c.h))
-
-    def sc(v, box):
-        return (v * box + 800) // 1600
-
-    unwidened = set()
-
-    def grow(e, box, chart):
-        n, x, y, w = e
-        E = sc(U.PANEL_H, box) - U.PANEL_H
-        G = sc(U.CHART_H, box) - U.CHART_H
-        nx, nw = sc(x, box), w
-        if n in right:
-            nx = x + sc(U.PANEL_W, box) - U.PANEL_W
-        elif w is not None and n not in fixed:
-            nw = sc(w, box)
-        if w is None:
-            # EVERY CELL WIDENS unless it is fixed, stuck right, the holder or the plot. A cell
-            # no table gives a width can only widen through EX.GROW_BASE_W; one missing from
-            # it silently keeps its 1600x900 width.
-            if n not in base_w and n not in fixed and n not in right \
-                    and n not in ("rows_holder", "chart") and box != 1600:
-                unwidened.add(n)
-            nw = sc(base_w[n], box) if n in base_w else sizes.get(n, (0, 0))[0]
-        f = cy.get(n) if chart else None
-        if f:
-            ny = y + int(float(f) * G + 0.5)
-        else:
-            ny = y + E if y >= 600 else y
-        # THE PLOT IS WHAT EX.draw_chart DRAWS, not the component's .twui.xml box: its bars
-        # are sc(pitch) apart and sc(CHART_H) tall. Measured at its grown size, a chart cell
-        # that stopped moving down with it lands inside the bars and reads as a new overlap.
-        if chart and n == "chart":
-            return n, nx, ny, sc(U.DEEP_BARS * U.CHART_PITCH, box), sc(U.CHART_H, box)
-        return n, nx, ny, nw, sizes.get(n, (0, 20))[1]
-
-    # THE EMPTY TABLE IS AN ALTERNATIVE, not an afterthought: EX.ROW_LAYOUT_CHART = {} has no
-    # newline before its brace, so a plain lazy match runs on through EX.PANEL_LAYOUT_ORDERS
-    # and reports the ledger's cells as ROW cells, measured against the row's width.
-    tables = re.findall(r"^EX\.((?:PANEL|ROW)_LAYOUT\w*) = \{(\}|.*?" + NL + r"\})",
-                        lua, re.S | re.M)
-    assert len(tables) == 20, (
-        "found %d layout tables, expected 20 (ten views, a panel and a row table each) - the "
-        "declaration shape changed under this regex" % len(tables))
-
-    def boxes(body, box, chart):
-        out = []
-        for m in re.finditer(r'\{\s*"(\w+)"\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*(?:,\s*(\d+))?\s*\}',
-                             body):
-            e = (m.group(1), int(m.group(2)), int(m.group(3)),
-                 int(m.group(4)) if m.group(4) else None)
-            out.append(grow(e, box, chart))
-        return out
-
-    def overlaps(bs):
-        hit = set()
-        for i, a in enumerate(bs):
-            for b in bs[i + 1:]:
-                if "rows_holder" in (a[0], b[0]):
-                    continue
-                if a[2] < b[2] + b[4] and b[2] < a[2] + a[4] \
-                        and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]:
-                    hit.add(tuple(sorted((a[0], b[0]))))
-        return hit
-
-    far = 2560
-    for name, body in tables:
-        chart = name == "PANEL_LAYOUT_CHART"
-        near_b, far_b = boxes(body, 1600, chart), boxes(body, far, chart)
-        # A ROW CELL IS BOUNDED BY THE PANEL, NOT BY THE ROW'S NOMINAL 880: rows do not clip,
-        # and ROW_LAYOUT_INTRO's 850px paragraph at x 34 already ends at 884 on today's layout
-        # - inside the panel's 900px behind the rows holder's 20px inset, which is the edge
-        # that matters.
-        limit = sc(U.PANEL_W, far) - (0 if name.startswith("PANEL") else sc(20, far))
-        for n, x, y, w, h in far_b:
-            if n == "rows_holder":
-                continue
-            assert 0 <= x and x + w <= limit, (
-                "EX.%s: %s spans x %d..%d at 2560x1440, outside the %dpx it lives in"
-                % (name, n, x, x + w, limit))
-            if n == "hdr_spark":
-                assert w == U.SPARK_BARS * 9, (
-                    "EX.%s: hdr_spark is %dpx at 2560x1440 against a %dpx sparkline. It is "
-                    "right-aligned over the bars and must stay exactly their width - it "
-                    "belongs in EX.GROW_FIXED" % (name, w, U.SPARK_BARS * 9))
-        new = overlaps(far_b) - overlaps(near_b)
-        assert not new, (
-            "EX.%s: at 2560x1440 these cells overlap and do not at 1600x900: %s. One of them is "
-            "in the wrong growth set (EX.GROW_FIXED / GROW_RIGHT / GROW_CHART_Y)"
-            % (name, sorted(new)))
-        if chart:
-            plot_bottom = U.CHART_TOP + sc(U.CHART_H, far)
-            foot = 636 + sc(U.PANEL_H, far) - U.PANEL_H
-            for n, x, y, w, h in far_b:
-                if cy.get(n) == "1" and not n.startswith(("chart_grid", "chart_y")):
-                    assert plot_bottom <= y and y + h <= foot, (
-                        "chart page: %s at y %d..%d at 2560x1440, want it between the plot's "
-                        "bottom %d and the footers at %d" % (n, y, y + h, plot_bottom, foot))
-
-    assert not unwidened, (
-        "%s have no width in any layout table and are in none of EX.GROW_FIXED, GROW_RIGHT or "
-        "GROW_BASE_W, so they keep their 1600x900 width on a grown panel. Give each a base "
-        "width in EX.GROW_BASE_W (its .twui.xml width) or declare it fixed" % sorted(unwidened))
-
-    # THE LAST ROW AGAINST THE FOOTER, at every box. 27 is the deepest a row cell reaches (the
-    # buttons, y 1 + 26). At 1600x900 it is 637 against 636 - one pixel, and today's layout -
-    # so that is the tolerance, and nothing may get worse than today as the box grows.
-    for box in range(1600, 2561, 16):
-        E = sc(U.PANEL_H, box) - U.PANEL_H
-        rows = 20 + E // 28
-        last = 78 + (rows - 1) * 28 + 27
-        assert last <= 636 + E + 1, (
-            "at a %d-wide box the %dth row ends at y %d, under the footer at %d"
-            % (box, rows, last, 636 + E))
-    print("  scale: %d layout tables re-derived at 2560x1440 - inside their panel, no new "
-          "overlap, sparkline header pinned, chart page ordered; rows clear the footers at "
-          "every box 1600..2560" % len(tables))
+    import subprocess
+    if not os.path.isfile(LUA_EXE):
+        print("  (skipped drawn views: no lua.exe)")
+        return
+    if not has_studio():
+        print("  (skipped drawn views: no TWUI_Studio)")
+        return
+    tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "preview_exchange.py")
+    runs = [(a, subprocess.Popen([sys.executable, tool] + a + ["--selftest"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8"))
+            for a in ([], ["--screen", "2560x1440"], ["--large"], ["--large", "--screen", "3840x2160"])]
+    said = [(a, p.communicate()[0], p.returncode) for a, p in runs]
+    for a, out, code in said:
+        assert code == 0, "tools/preview_exchange.py %s --selftest:%s%s" % (" ".join(a), NL, out[-6000:])
+    print("  drawn views: %s" % "; ".join("%s %s" % (" ".join(a) or "normal", out.split(": ")[-1].strip())
+                                          for a, out, _c in said))
 
 
 def check_chart_geometry():
@@ -4691,7 +4441,6 @@ def check_chart_geometry():
             "at runtime, each from its own copy of this number - they disagree in silence."
             % (name, got, name, want))
 
-    # The layout table, read the way check_header_labels reads the others.
     body = lua.split("EX.PANEL_LAYOUT_CHART = {", 1)[1].split(NL + "}", 1)[0]
     cells = dict((n, (int(x), int(y), int(w) if w else None)) for n, x, y, w in re.findall(
         r'\{\s*"(\w+)"\s*,\s*(-?\d+)\s*,\s*(-?\d+)(?:\s*,\s*(-?\d+))?', body))
@@ -4709,14 +4458,15 @@ def check_chart_geometry():
             "no view ever places it and EX.layout hides it on every page. It would never "
             "draw, and nothing would say why." % name)
 
-    # THE PLOT FITS. 20px panel margin each side of an ROW_W-wide content strip.
-    right = cells["chart"][0] + U.DEEP_BARS * U.CHART_PITCH
-    assert right <= 20 + U.ROW_W, (
-        "the plot starts at x=%d and %d bars at a pitch of %d reach %d, past the panel's "
-        "content edge at %d. The last bars are drawn off the panel."
-        % (cells["chart"][0], U.DEEP_BARS, U.CHART_PITCH, right, 20 + U.ROW_W))
+    # THE PLOT STOPS SHORT OF THE ORDER CARD beside it, and its rules run the whole of it.
+    top = cells["chart"][1]
+    right = cells["chart"][0] + U.CHART_W
+    last = cells["chart"][0] + (U.DEEP_BARS - 1) * U.CHART_PITCH + U.CHART_BAR_W
+    assert last <= right <= cells["ord_card"][0], (
+        "the last bar ends at x=%d, the rules at %d and the order card starts at %d"
+        % (last, right, cells["ord_card"][0]))
 
-    # ...AND THE Y GUTTER CLEARS IT. The labels are right-aligned into 20..80.
+    # ...AND THE Y GUTTER CLEARS IT.
     for tick in ("chart_y_hi", "chart_y_mid", "chart_y_lo"):
         end = cells[tick][0] + (cells[tick][2] or 0)
         assert end <= cells["chart"][0], (
@@ -4727,10 +4477,10 @@ def check_chart_geometry():
     # THE TICKS SIT ON THE GRIDLINES THE BAR FORMULA MAKES, not on thirds of the box.
     span = U.CHART_H - U.CHART_FLOOR
     for tick, frac in (("chart_y_hi", 1.0), ("chart_y_mid", 0.5), ("chart_y_lo", 0.0)):
-        line = U.CHART_TOP + span * (1.0 - frac)
-        want = int(line - 9)          # an 18px box, vertically centred on the line
+        line = top + span * (1.0 - frac)
+        want = int(line - 11 + 0.5)   # a 22px box, vertically centred on the line
         assert cells[tick][1] == want, (
-            "%s is at y=%d; the bar top for that price is at y=%.1f, so an 18px label centred "
+            "%s is at y=%d; the bar top for that price is at y=%.1f, so a 22px label centred "
             "on it belongs at y=%d. EX.draw_chart sizes a bar as CHART_FLOOR + frac * "
             "(CHART_H - CHART_FLOOR): the LOW gridline is %d px up from the bottom of the "
             "plot, not at the bottom."
@@ -4746,23 +4496,25 @@ def check_chart_geometry():
             "%s is not named by EX.PANEL_LAYOUT_CHART, so EX.layout hides it and the plot "
             "has no rule at the %s price." % (grid, tick))
         gx, gy, gw = cells[grid]
-        want = int(U.CHART_TOP + span * (1.0 - frac))
+        want = int(top + span * (1.0 - frac) + 0.5)
         assert gy == want, (
             "%s is at y=%d and the bar top for that price is at y=%d. The rule and the number "
             "it belongs to would disagree, which reads as a wrong price rather than a broken "
             "chart." % (grid, gy, want))
-        assert gy == cells[tick][1] + 9, (
-            "%s is at y=%d and %s at y=%d. The label is an 18px box centred on the line, so "
-            "the rule belongs at the label's y plus 9 - these two are edited in different "
+        assert gy == cells[tick][1] + 11, (
+            "%s is at y=%d and %s at y=%d. The label is a 22px box centred on the line, so "
+            "the rule belongs at the label's y plus 11 - these two are edited in different "
             "files and nothing else connects them."
             % (grid, gy, tick, cells[tick][1]))
         assert gx == cells["chart"][0], (
             "%s starts at x=%d and the plot at x=%d, so the rule does not begin where the "
             "bars do." % (grid, gx, cells["chart"][0]))
-        assert gw == U.DEEP_BARS * U.CHART_PITCH, (
+        assert gw == U.CHART_W, (
             "%s is %s px wide against a plot of %d. A rule that stops short of the newest "
             "bars is worse than none: the eye reads the gap as no data."
-            % (grid, gw, U.DEEP_BARS * U.CHART_PITCH))
+            % (grid, gw, U.CHART_W))
+    assert cells["chart_base"] == (cells["chart"][0], top + U.CHART_H, U.CHART_W), (
+        "the plot's foot is at %s, and the bars stand on y=%d" % (cells["chart_base"], top + U.CHART_H))
 
     # THE RULES ARE DECLARED AHEAD OF THE PLOT. Siblings are written to the panel file in
     # the order they are added, and the intent is that the bars paint over the rules rather
@@ -4776,103 +4528,35 @@ def check_chart_geometry():
             "%s is declared after the plot in the panel .twui.xml. Sibling order is the only "
             "thing deciding which of the two paints on top." % grid)
 
-    # AND THE X TICKS SIT OVER THE BARS THEY NAME - bar 0, the middle bar, and the newest.
+    # AND THE X TICKS SIT OVER THE BARS THEY NAME - bar 0 and the newest from the plot's two ends, the middle one centred.
     # EX.draw_chart writes them from the same three indices; if these move, the label names
     # a turn that belongs to a bar somewhere else on the strip.
-    plot = cells["chart"][0]
-    for tick, bar, align in (("chart_x_left", 0, "L"),
-                             ("chart_x_mid", U.DEEP_BARS // 2, "C"),
-                             ("chart_x_right", U.DEEP_BARS - 1, "R")):
-        x, _y, w = cells[tick]
-        lo, hi = plot + bar * U.CHART_PITCH, plot + bar * U.CHART_PITCH + U.CHART_BAR_W
-        if align == "L":
-            got = x                       # label reads rightward from the bar's left edge
-        elif align == "R":
-            got = x + w                   # ...and leftward to the bar's right edge
-        else:
-            got = x + w / 2.0             # centred on the bar
-        assert lo - 1 <= got <= hi + 1, (
-            "%s anchors at x=%.1f but bar %d spans %d..%d. The tick names a turn belonging to "
-            "a bar it does not sit over." % (tick, got, bar, lo, hi))
+    plot, mid = cells["chart"][0], cells["chart"][0] + (U.DEEP_BARS // 2) * U.CHART_PITCH
+    assert cells["chart_x_left"][0] == plot, "the first turn's label does not start where the bars do"
+    assert cells["chart_x_right"][0] + cells["chart_x_right"][2] == plot + U.CHART_W, (
+        "the last turn's label does not end where the bars do")
+    at = cells["chart_x_mid"][0] + cells["chart_x_mid"][2] / 2.0
+    assert mid <= at <= mid + U.CHART_PITCH, (
+        "the middle turn's label is centred on x=%.1f and its bar stands at %d..%d" % (at, mid, mid + U.CHART_PITCH))
 
-    # THE TICKET MUST CLEAR THE PLOT ABOVE IT AND THE FOOTERS BELOW. The chart is
-    # repositioned and resized at runtime from the Lua's own copies of these constants, so a
-    # plot that grows downward would draw over a ticket the XML still places at 508 -
-    # silently, and only on the page nobody screenshots twice.
-    #
-    # THE FOOTER Y IS READ FROM THE LAYOUT TABLE, not written here. It is 636 today and the
-    # point of this check is to survive it not being 636 tomorrow.
-    TICKET = ("ord_side", "ord_cmp", "ord_down", "ord_price", "ord_up", "ord_place",
-              "ord_qty_down", "ord_qty", "ord_qty_up", "ord_cost", "ord_standing")
-    for name in TICKET:
-        assert name in cells, (
-            "%s is not named by EX.PANEL_LAYOUT_CHART, so EX.layout never places it - and "
-            "since 2026-09-09 that pass also hides everything it does not place, so it "
-            "would never draw and nothing would say why" % name)
-
-    plot_bottom = U.CHART_TOP + U.CHART_H
-    footer_y = cells["footer_text"][1]
-    for name in TICKET:
-        x, y, w = cells[name]
-        assert w, "%s carries no width in the layout table" % name
-        assert y >= plot_bottom, (
-            "%s sits at y=%d, inside the plot which ends at %d" % (name, y, plot_bottom))
-        assert y + 26 <= footer_y, (
-            "%s at y=%d reaches %d, past footer_text at %d" % (name, y, y + 26, footer_y))
-        assert x + w <= 20 + U.ROW_W, (
-            "%s reaches x=%d, past the panel's content edge at %d"
-            % (name, x + w, 20 + U.ROW_W))
-
-    # THE CONTROLS ON THE TOP LINE MUST NOT OVERLAP EACH OTHER. ord_standing is the second
-    # line and drops out by its y, not by being left off the list.
-    line = sorted((cells[n][0], cells[n][2], n) for n in TICKET
-                  if cells[n][1] == cells["ord_side"][1])
-    for (x1, w1, n1), (x2, _w2, n2) in zip(line, line[1:]):
-        assert x1 + w1 <= x2, (
-            "%s ends at %d and %s starts at %d - they overlap, and the one drawn second "
-            "swallows the other's clicks" % (n1, x1 + w1, n2, x2))
-
-    # AND THE SAME SEVEN CELLS ON THE LEDGER PAGE. Both pages must place them: with deep_history
-    # off there is no chart page, so no draw_chart call and no ticket, while the ledger's empty
-    # state tells the player to set an order under its chart.
-    #
-    # IDENTICAL COORDINATES, not merely present. The ticket is the same control in the same
-    # dead space on both pages, and every clearance proved above is proved for these numbers -
-    # letting the two tables drift would need the whole check run twice against two geometries
-    # for no gain, and would put one control in two places for the player.
-    obody = lua.split("EX.PANEL_LAYOUT_ORDERS = {", 1)[1].split(NL + "}", 1)[0]
-    ocells = {}
-    for mm in re.finditer(r'\{\s*"([a-z0-9_]+)"\s*,\s*(-?\d+)\s*,\s*(-?\d+)'
-                          r'(?:\s*,\s*(\d+))?\s*\}', obody):
-        ocells[mm.group(1)] = (int(mm.group(2)), int(mm.group(3)),
-                               int(mm.group(4)) if mm.group(4) else None)
-    for name in TICKET:
-        assert name in ocells, (
-            "%s is not named by EX.PANEL_LAYOUT_ORDERS, so EX.layout hides it on the ledger "
-            "page. With deep_history off that page is the ONLY place the ticket can be, and "
-            "without it the feature is switched on, its page is on screen and there is no "
-            "way to create an order at all." % name)
-        assert ocells[name] == cells[name], (
-            "%s is at %s on the ledger page and %s on the chart page. One control, one "
-            "position: the clearances proved above are proved for the chart page's numbers."
-            % (name, ocells[name], cells[name]))
-
-    # IT MUST CLEAR THE LEDGER'S LAST ROW, which the chart page has no equivalent of - the
-    # chart draws no rows at all, so the plot-clearance test above says nothing about a page
-    # that draws up to EX.ORDER_MAX of them.
-    order_max = luaconst("ORDER_MAX")
-    pitch = luaconst("ROW_PITCH")
-    last_row = ocells["rows_holder"][1] + order_max * pitch
-    assert ocells["ord_side"][1] >= last_row, (
-        "the ticket starts at y=%d and %d ledger rows from y=%d reach %d - a full book of "
-        "orders draws straight over the Place button"
-        % (ocells["ord_side"][1], order_max, ocells["rows_holder"][1], last_row))
+    # THE TICKET STANDS INSIDE ITS CARD, the whole of it. What it draws over is the audit's to find (check_views);
+    # that no part of it was left off the page is not, for a part nothing names is hidden and says nothing.
+    card = [c for c in U.build_panel().walk() if c.name == "ord_card"][0]
+    cx, cy, cw = cells["ord_card"]
+    parts = [c for c in U.build_panel().walk() if c.name.startswith("ord_") and c.name != "ord_card"]
+    for c in parts:
+        assert c.name in cells, (
+            "%s is not named by EX.PANEL_LAYOUT_CHART, so EX.layout never places it and hides it on every page" % c.name)
+        x, y, w = cells[c.name]
+        assert w, "%s carries no width in the layout table" % c.name
+        assert cx <= x and x + w <= cx + cw and cy <= y and y + c.h <= cy + card.h, (
+            "%s covers %d..%d by %d..%d, outside its card at %d..%d by %d..%d"
+            % (c.name, x, x + w, y, y + c.h, cx, cx + cw, cy, cy + card.h))
 
     print("  chart geometry: %d constants agree across both files, %d cells all reachable, "
           "y ticks on the bar formula's own gridlines with a rule drawn across the plot at each, x ticks over bars 0/%d/%d, "
-          "the %d-cell order ticket clears the plot and the footers on the chart page and "
-          "%d ledger rows on the orders page"
-          % (5, len(xml), U.DEEP_BARS // 2, U.DEEP_BARS - 1, len(TICKET), order_max))
+          "the order ticket's %d parts inside its card"
+          % (5, len(xml), U.DEEP_BARS // 2, U.DEEP_BARS - 1, len(parts)))
 
 
 # The four knobs a race profile may NEVER move, and the reason is arithmetic rather than taste:
@@ -5843,7 +5527,7 @@ def check_sorting():
              "board and the player owns paper in it; dropping the row hides a live position"),
             ("cap_pages", "4",
              "EX.scroll_n counted the uncapped list. The scroll bar would then reach past the "
-             "last row EX.house_slice can return"),
+             "last row EX.listed_houses returns"),
     ):
         assert have.get(key) == want, (
             "%s: expected %r got %r - %s" % (key, want, have.get(key), why))
@@ -5863,7 +5547,7 @@ def check_sorting():
         assert have.get(key) == want, (
             "%s should order %s (%s) but gave %s" % (key, want, why, have.get(key)))
 
-    # THE TREND COLUMN, MEASURED ON THE GLYPHS IT DRAWS. It must not sort on EX.current, the
+    # THE MOVE, MEASURED ON THE MARKS IT DRAWS beside the bars. It must not sort on EX.current, the
     # price step: the arrow compares the step with the PREVIOUS one, so two rows on the same
     # step can draw opposite arrows. Only reading back what the column shows catches that.
     assert have.get("trend_desc") == "cap,up2,up1,flat,dn1,dn2,floor", (
@@ -5878,8 +5562,7 @@ def check_sorting():
     assert have.get("trend_asc") == "floor,dn2,dn1,flat,up1,up2,cap", (
         "ascending is not the exact reverse: %s" % have.get("trend_asc"))
 
-    assert have.get("name_click", "").startswith("false spark_click false junk_click false "
-                                                 "nil_click false col=nil"), (
+    assert have.get("name_click", "").startswith("false junk_click false nil_click false col=nil"), (
         "a column with nothing to order by responded to a click: %s" % have.get("name_click"))
 
     assert have.get("erroring_accessor", "").startswith("ok=true"), (
@@ -6357,8 +6040,9 @@ def check_lua_mp():
     ops = set(re.findall(r"EX\.MP_OPS\.(\w+)\s*=", code))
     # intro IS A SAVE CHANGE, NOT A MODEL ONE: the introduction's seen-flag is in the save, and
     # a click that set it on one machine left that machine's save different from the others'.
+    # news, THE SAME: the log's own lines are found while the page is drawn, on one machine.
     assert ops == {"buy", "sell", "offer", "ord", "ordx", "deal", "fwd", "idx", "bond",
-                   "bcash", "intro"}, (
+                   "bcash", "intro", "news"}, (
         "EX.MP_OPS carries %s. Every model change reachable from a click needs one, and "
         "nothing else belongs in it." % sorted(ops))
     # EVERY LITERAL IN THE ARGUMENT, not just one at the front: EX.trade picks its op with
@@ -7060,61 +6744,6 @@ def check_loc_complete(tables):
         "ever build them." % (len(orphans), orphans[:5]))
 
 
-def check_titles():
-    """The panel title is measured, not guessed, and the six literals are gone.
-
-    Titles go through fit(), which measures with TextDimensionsForText, rather than being
-    authored against a guessed character ceiling: shipped titles already ran past the ~19
-    characters once cited ("Zharr Exchange: Ownership" is 25).
-
-    Short authoring stays the intent. fit() is the net, not the plan.
-    """
-    lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    code = NL.join(l for l in lua.splitlines() if not l.lstrip().startswith("--"))
-
-    m = re.search(r"title:SetStateText\(([^)]*\)?)\)", code)
-    assert m, "the panel title is no longer set with title:SetStateText"
-    assert "fit(" in m.group(1), (
-        "the panel title is set as %s, not through fit(). Four of the six titles this file "
-        "shipped with are already over the ceiling the comment beside them cited, and the "
-        "per-race names are longer still." % m.group(1))
-
-    assert '"Zharr Exchange: Ownership"' not in code, (
-        "the hardcoded Ownership title is still there. It has to derive from the race name, "
-        "or an Empire player's Imperial Bourse has a Zharr Exchange ownership view.")
-    assert "EX.race.name" in code, "the title no longer reads the race's name"
-
-    # NO DOUBLED ARTICLE. The trade view composes its title as "The " + the race name, and
-    # "The Ivory Road" and "The Under-Market" already carry one ("The The Ivory Road"). Every
-    # race is checked, not just the two, so a fifth name cannot land the same way.
-    m = re.search(r'local t = (.+)$', code, re.M)
-    assert m, "the trade view's title expression is gone"
-    expr = m.group(1)
-    for culture, row in sorted(race_table().items()):
-        nm = row["name"]
-        # Mirror the shipped expression: keep the name as-is if it already starts with "The ".
-        title = nm if nm.startswith("The ") else "The " + nm
-        assert not title.startswith("The The "), (
-            "%s's trade-view title is %r - the race name already carries an article and the "
-            "expression adds another. The shipped expression is: %s"
-            % (culture, title, expr))
-    assert 'string.sub(nm, 1, 4) == "The "' in code, (
-        "the title no longer tests for a leading article, so a race name beginning with "
-        '"The " will be prefixed with a second one and nothing here would see it - the loop '
-        "above mirrors the expression rather than running it")
-
-    for culture, row in sorted(race_table().items()):
-        for suffix in ("", ": Ownership", ": Houses", ": Log"):
-            title = row["name"] + suffix
-            assert len(title) <= 40, (
-                "%s's title %r is %d characters. fit() will amputate it on a word boundary "
-                "with an ellipsis, which beats a silent clip but is still not a title."
-                % (culture, title, len(title)))
-        assert len(row["offer_title"]) <= 30, (
-            "%s's offer_title %r is %d characters"
-            % (culture, row["offer_title"], len(row["offer_title"])))
-
-
 def check_lua_boons():
     """EX.BOON in the campaign script must say what the DB rows actually do.
 
@@ -7514,18 +7143,18 @@ DEBUG_CATS = [
 # WHILE a bug is happening, which is the same argument the debug options already carry.
 FEATURE_SWITCHES = [
     ("deep_history", "Price history chart",
-     "The forty-turn chart on the Trade view's second page. Off greys the page arrows and "
-     "the panel stops drawing it. The history itself keeps being recorded, so turning this "
-     "back on shows the turns you were away rather than a flat line."),
+     "The forty-turn price chart on the Trade tab's Chart page. Off: the panel stops drawing it. "
+     "The history itself keeps being recorded, so turning this back on shows the turns you were "
+     "away rather than a flat line."),
     ("demand_shocks", "War demand shocks",
      "A sacked or besieged settlement moving the price of what it made, and the Shaken line "
-     "in the footer. Off and prices move only on supply, trade and the guild."),
+     "at the foot of the Trade page. Off and prices move only on supply, trade and the guild."),
     ("appetite_drift", "World appetite",
      "Cultures wanting more of some goods than they make, drifting over the campaign: the "
      "Wanted and Unwanted lines. Off and every good is priced on supply alone."),
     ("orders", "Standing orders",
-     "Limit and stop orders on the Trade view's third page, filled at your turn start. Off "
-     "and the page is gone and nothing fills. Orders you have already placed are kept, not "
+     "Limit and stop orders, set beside a good's chart and filled at your turn start. Off: the "
+     "Orders page is locked and nothing fills. Orders you have already placed are kept, not "
      "cancelled, and start filling again when you turn this back on."),
 ]
 
@@ -8125,20 +7754,17 @@ def check_lua_orders():
         "an order was accepted on a house share. Nothing can select one for the ticket, so "
         "the order could be placed and never seen again")
 
-    # THE LEDGER'S PRICE COLUMN, STATICALLY. The three behavioural assertions below pin
-    # EX.order_price and the order sentence, but the ledger's own "Now" cell is written deep
-    # inside EX.refresh_panel's row loop, which no harness can reach without a live panel -
-    # so the regression it guards (back to the mid, EX.price) is pinned by reading the write
-    # itself. A weaker check than a measurement, and the honest reason is reach.
+    # THE CARD'S OWN PRICE, STATICALLY. The behavioural assertions below pin EX.order_price and the order sentence;
+    # the figure on the order's card is written by EX.draw_order_row.
     lua_all = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    m = re.search(r'set_text\(row, "row_price", tostring\(\s*\n?\s*(.*?)\)\)',
-                  lua_all[lua_all.index('local o = n and EX.orders[n]'):], re.S)
-    assert m, "the ledger no longer writes row_price at all"
-    expr = " ".join(m.group(1).split())
+    m = re.search(r"function EX\.draw_order_row\(.*?" + NL + "end", lua_all, re.S)
+    assert m, "EX.draw_order_row is gone"
+    m = re.search(r"price = (.*?)," + NL, m.group(0))
+    assert m, "an order's card no longer has a price"
+    expr = m.group(1)
     assert "buy_price" in expr and "sell_price" in expr, (
-        "the ledger's price column is written from %r. The column is headed \"Now\" and half "
-        "its rows are sells - it has to be the price THAT order's side gets, the same two "
-        "functions the Trade view's own Buy and Sell columns use." % expr)
+        "an order's price is written from %r. Half the orders are sells - it has to be the price THAT order's side "
+        "gets, the same two functions the Trade view's own Buy and Sell columns use." % expr)
 
     # THE PRICE AN ORDER QUOTES IS THE PRICE ITS SIDE GETS. EX.price_at is the MID of the
     # spread, not what either side trades at. On a neutral board a sell at the mid's step
@@ -8215,24 +7841,22 @@ def check_lua_orders():
         "19 + 1 gave %s. Reaching a size the four-rung ladder does not carry is the entire "
         "reason these two buttons exist" % have["step_twenty"])
 
-    # A LOT IS NOT A UNIT, AND THE PANEL HAS TO SAY WHICH.
-    assert have["units_commodity"] == "Amount 50" and have["units_layer2"] == "Amount 500", (
-        "at x5 the ticket reads %r on a commodity and %r on a Layer 2 pool. A lot is 10 of one "
-        "and 100 of the other, so the multiplier alone never says how much is being bought - "
-        "which is exactly what was reported on Marble, 2026-09-11"
-        % (have["units_commodity"], have["units_layer2"]))
-    assert have["units_none"] == "Amount x5", (
-        "with no instrument selected the label reads %r. The Trade list governs 17 commodities "
-        "and two Layer 2 pools at once, so its button must fall back to the multiplier rather "
-        "than quote a unit count that is wrong on two of its rows" % have["units_none"])
-    assert have["cost_line"] == "50 Gemstones for " + have["cost_expect"] + "g", (
-        "the cost line reads %r against an expected 50 Gemstones at %s gold. It has to be the "
+    # A LOT IS NOT A UNIT, AND THE PANEL HAS TO SAY WHICH. A lot is 10 of a commodity and 100 of a Layer 2 pool, so the
+    # multiplier alone never says how much is being bought.
+    def gold(n):
+        return "{:,} gold".format(int(n))
+    assert have["cost_line"] == "50 units for " + gold(have["cost_expect"]), (
+        "the cost line reads %r against an expected 50 units at %s. It has to be the "
         "SIDE's price (EX.order_price) times the lots, at the rung the ticket is set to - the "
         "mid would understate a buy by the whole spread"
-        % (have["cost_line"], have["cost_expect"]))
-    assert have["cost_sell"] == "50 Gemstones for " + have["cost_sell_expect"] + "g", (
-        "the sell-side cost line reads %r, expected 50 Gemstones at %s"
-        % (have["cost_sell"], have["cost_sell_expect"]))
+        % (have["cost_line"], gold(have["cost_expect"])))
+    assert have["cost_sell"] == "50 units for " + gold(have["cost_sell_expect"]), (
+        "the sell-side cost line reads %r, expected 50 units at %s"
+        % (have["cost_sell"], gold(have["cost_sell_expect"])))
+    assert have["cost_layer2"].startswith("500 units for "), (
+        "five lots of a Layer 2 pool read %r" % have["cost_layer2"])
+    assert "ord_qty = EX.comma(EX.lot(res) * EX.clamp_lots(EX.amount))" in lua_all, (
+        "the ticket's Amount no longer shows units")
     assert have["cost_sell_expect"] != have["cost_mid"], (
         "the sell price and the mid are both %s on this board, so the assertion above cannot "
         "tell EX.order_price from EX.price_at - the scene needs a spread to measure against"
@@ -8564,12 +8188,9 @@ def check_lua_orders():
     # check in check_layout() proves the listener DISPATCHES to EX.ticket_click by name, but
     # says nothing about what EX.ticket_click actually DOES once it is called - a toggle wired
     # backwards or a Place button reading the wrong side would still pass that check.
-    assert have["ticket_side_toggle"] == "s" and have["ticket_side_back"] == "b", (
-        "ord_side toggled to %s and back to %s, not s then b" % (
-            have["ticket_side_toggle"], have["ticket_side_back"]))
-    assert have["ticket_cmp_toggle"] == "ge" and have["ticket_cmp_back"] == "le", (
-        "ord_cmp toggled to %s and back to %s, not ge then le" % (
-            have["ticket_cmp_toggle"], have["ticket_cmp_back"]))
+    for button, want in (("ord_sell", "s"), ("ord_buy", "b"), ("ord_ge", "ge"), ("ord_le", "le")):
+        assert have["ticket_" + button] == want, (
+            "two clicks on %s left the ticket on %r, not %r" % (button, have["ticket_" + button], want))
     assert have["ticket_up"] == "21" and have["ticket_down"] == "19", (
         "from rung 20, ord_up read %s (want 21) and two ord_down clicks read %s (want 19)"
         % (have["ticket_up"], have["ticket_down"]))
@@ -8768,15 +8389,11 @@ def check_holdings():
     code = io.open(LUA_SCRIPT, encoding="utf-8").read()
     body = NL.join(l for l in code.splitlines() if not l.lstrip().startswith("--"))
 
-    # BOTH FOOTERS, and the same clause on each. One number with two names on one panel is
-    # the Supply/Regions mistake; two different numbers under one name is worse.
-    assert body.count('EX.holdings_value()') >= 2, (
-        "EX.holdings_value is defined but fewer than two footers call it. The Trade view is "
-        "where the goods are and the Houses view is where the paper is; a total on one of "
-        "them only is a total of half the position on whichever view you are not looking at.")
-    assert body.count('"  Worth: "') == 2, (
-        "the two footers no longer draw the same Worth clause - they would disagree about "
-        "what the position is worth depending on which tab is open")
+    # BOTH PAGES, and one label on each. One number with two names on one panel is the Supply/Regions mistake; two
+    # different numbers under one name is worse.
+    assert body.count('"Goods and shares", EX.comma(EX.holdings_value())') == 2, (
+        "the Trade and Houses pages no longer show the same total under the same name. Goods are on one and shares on "
+        "the other; a total on one of them only is half the position on whichever page you are not looking at.")
 
     if not os.path.isfile(LUA_EXE):
         print("  (skipped holdings run: no lua.exe)")
@@ -11278,424 +10895,14 @@ print("hub_live_on " .. tostring(mine and mine.live()))
 """
 
 
-# The stub board check_footer_bounds() runs the SHIPPED summaries against. It forces the
-# WORST case rather than a typical one: every commodity moved, every commodity shocked, and
-# the magnitudes ordered so the longest display names sort to the front of every clause.
-LUA_BOUNDS_HARNESS = """
-cm = {
-    add_first_tick_callback = function() end,
-    add_loading_game_callback = function() end,
-    add_saving_game_callback = function() end,
-    callback = function() end,
-    set_saved_value = function() end,
-    get_saved_value = function() end,
-    get_local_faction_name = function() return "player" end,
-}
-core = { add_listener = function() end }
-function out() end
-dofile([[%s]])
-
--- Longest name first in every clause: magnitude keyed on the length of what gets PRINTED.
-local function weight(res) return string.len(EX.display(res)) end
-EX.appetite_shift  = function(res) return weight(res) end
-EX.world_appetite  = function(res) return weight(res) end
-EX.shock_shift     = function(res) return weight(res) end
-EX.war_index = 1.0
-EX.shock, EX.shock_why = {}, {}
-for _, res in ipairs(EX.COMMODITIES) do
-    EX.shock[res] = weight(res)
-    EX.shock_why[res] = "raided"
-end
-
--- Everything positive puts every commodity in the "Wanted" clause, which measures that
--- clause at full length but leaves "Going begging" empty - so measure both ways and let
--- Python add them. A real board can fill both at once.
-print("WANTED " .. EX.appetite_summary())
-EX.world_appetite = function(res) return -weight(res) end
-print("BEGGING " .. EX.appetite_summary())
-print("SHAKEN " .. EX.shock_summary())
-
--- THE HOUSES FOOTER, EMPTY GUILD - THE DEFAULT CASE, not the edge case. Most campaigns never
--- spawn a second Chaos Dwarf faction, so this is the single most-executed path through
--- EX.guild_summary and it had no assertion behind it. Set up explicitly rather than relying on
--- whatever EX.guild/EX.houses happen to be on entry; the worst-case block right below
--- overwrites both again, so nothing here needs restoring.
-EX.guild = function() return {} end
-EX.houses = {}
-print("GUILD_EMPTY " .. EX.guild_summary())
-
--- THE HOUSES FOOTER, WORST CASE: every guild member hostile - EX.guild_summary caps the
--- named list at 2, same trap as the appetite clauses above - and every discovered house
--- hidden behind EX.MAX_ROWS, which is the OTHER unbounded input (a growing house count,
--- not a growing name list). 24 is not a guess: it is the longest real CHD faction display
--- name in the game (factions_screen_name_wh3_dlc23_chd_conclave, "Servants of the
--- Conclave"), read offline via tools/read_vanilla_loc.py.
-local GUILD_LIST = {}
-for i = 1, 30 do GUILD_LIST[i] = "h" .. i end
-EX.guild = function() return GUILD_LIST end
-EX.stance_of = function() return -1 end
-EX.faction_display = function() return string.rep("X", 24) end
-EX.market_closed = function() return nil end
-EX.houses = GUILD_LIST
-EX.mode_instruments = function() return {} end
-print("GUILD " .. EX.guild_summary())
-
--- THE CLOSURE BANNER, WORST CASE. It REPLACES whichever footer line it lands on - the Houses
--- line, and since the whole-feature review the Trade line as well, which is the view the player
--- actually buys from - so it is measured against the same 880px box with the same 24-character
--- name. Stubbed AFTER the block above, which needs market_closed to answer nil.
-EX.market_closed = function() return "h1" end
-print("CLOSED " .. EX.closed_banner())
-print("GUILD_CLOSED " .. EX.guild_summary())
-
--- THE OFFERINGS FOOTER, WORST CASE. The patron is the longest of the four in EX.RACES and the
--- offering cost is at its EX.OFFER_MULT_MAX ceiling.
---
--- THE RENT IS STUBBED AS 1/3, NOT AS A REAL SLIDER VALUE, and that is the only way this
--- harness can see the fault at all. The GAME'S Lua is single-precision, so an MCT slider set
--- to 0.2 reads back as 0.20000000298023 - but desktop lua.exe is DOUBLE, where 0.1
--- concatenates as a tidy "0.1" and dropping EX.num would change nothing here. 1/3 is long in
--- both, so it reproduces the SHAPE of the fault - a raw float reaching the player - in a
--- precision the harness actually has. It is also two characters wider than the widest real
--- value ("0.1"; carry_per_unit runs 0.0 to 3.0 in steps of 0.1), so the length below is
--- measured conservatively rather than optimistically.
-local longest = ""
-for _, r in pairs(EX.RACES) do
-    if #r.patron > #longest then longest = r.patron end
-end
-EX.race = { patron = longest, seg = "", name = "X", house_word = "X", layer2 = {} }
-EX.offerings_made = 999
-EX.opt = function(k) if k == "carry_per_unit" then return 1/3 end return 1 end
-local ol1, ol2 = EX.offer_footer()
-print("OFFER1 " .. ol1)
-print("OFFER2 " .. ol2)
-
--- AND WITH A TITHE PENDING, which takes line 2 over: the largest tier (three-figure amount,
--- two-figure wrath), the longest display name of any commodity, and the grace period's full
--- count of turns left, which is plural.
-local long_res = EX.COMMODITIES[1]
-for _, r in ipairs(EX.COMMODITIES) do
-    if #EX.display(r) > #EX.display(long_res) then long_res = r end
-end
-cm.turn_number = function() return 10 end
-EX.demand_res = long_res
-EX.demand_tier = EX.DEMAND_TIERS[#EX.DEMAND_TIERS][1]
-EX.demand_due = 10 + EX.DEMAND_GRACE
-local _, tl2 = EX.offer_footer()
-print("TITHE2 " .. tl2)
-EX.demand_res, EX.demand_tier, EX.demand_due = nil, nil, 0
-
--- THE GUIDE'S LIVE LINES, WORST CASE: the longest patron (above), the offering at its ceiling
--- (offerings_made above), and every setting at the most characters EX.num can print for it -
--- a race profile scales these, so a 0.1234 dividend reads "12.34" where the slider never does.
-local WORST = { carry_per_unit = 2.5, div_yield = 0.1234, buyout_premium = 2.125,
-                windup = 0.125, spread = 0.375 }
-EX.opt = function(k) return WORST[k] or 1 end
-EX.help_page = 1
-for i, l in ipairs(EX.help_lines()) do
-    if EX.HELP_LIVE[l[1]] then print("HELPLIVE" .. i .. " " .. l[2]) end
-end
-"""
-
-
-def check_footer_bounds():
-    """The DYNAMIC footer lines must fit their box without fit() ever firing.
-
-    check_footer_literals() covers the lines made only of literals. These are the other kind:
-    their length depends on how many commodities moved and how long their names are, so a
-    character budget on the SOURCE cannot hold them. This runs the shipped summary functions
-    against a board where every commodity has moved and the longest display names sort first,
-    and measures what comes back.
-
-    fit() is a net, not a design: a line that reaches it is already wrong, and it amputates a
-    list mid-item ("Shaken: Medicinal Plants (raided), ..." with a dangling comma).
-    """
-    import subprocess
-    import tempfile
-    if not os.path.isfile(LUA_EXE):
-        print("  (skipped lua footer bounds check: no lua.exe)")
-        return
-    harness = LUA_BOUNDS_HARNESS % (LUA_SCRIPT.replace(chr(92), chr(92) * 2),)
-    with tempfile.NamedTemporaryFile("w", suffix=".lua", delete=False) as fh:
-        fh.write(harness)
-        tmp = fh.name
-    try:
-        got = subprocess.check_output([LUA_EXE, tmp], universal_newlines=True)
-    finally:
-        os.unlink(tmp)
-    part = {}
-    for line in got.split(chr(10)):
-        line = line.strip()
-        if " " in line:
-            k, v = line.split(" ", 1)
-            part[k] = v
-
-    box_px, px_per_char, budget = 880, 6.7, 118
-
-    # Line 2 is the appetite line and carries BOTH clauses at once on a real board. The Lua
-    # emits them separately here because one sign cannot produce both, so glue the second
-    # clause onto the first the way EX.appetite_summary would.
-    wanted, begging = part["WANTED"], part["BEGGING"]
-    tail = begging.split(".", 1)[1] if "." in begging else ""
-    l2 = wanted + tail
-    assert len(l2) <= budget, (
-        "the appetite footer reaches %d chars (~%.0fpx) in an %dpx box at worst case, so "
-        "fit() will amputate it mid-list. Budget %d.%s  %r"
-        % (len(l2), len(l2) * px_per_char, box_px, budget, chr(10) + "  ", l2))
-
-    # THE OFFERINGS FOOTER. Both lines, at the worst case the harness forced. A single-precision
-    # MCT read prints "0.20000000298023" and pushes line 2 past the box, so fit() cuts the tail.
-    for key, which in (("OFFER1", "line 1"), ("OFFER2", "line 2")):
-        got = part[key]
-        assert len(got) <= budget, (
-            "the offerings footer %s reaches %d chars (~%.0fpx) in an %dpx box at worst case, "
-            "so fit() amputates its ending. Budget %d.%s  %r"
-            % (which, len(got), len(got) * px_per_char, box_px, budget,
-               chr(10) + "  ", got))
-    # THE GUIDE'S LIVE LINES at their worst case, against the guide's own sentence column.
-    # check_help_lines measures the literals; these are the same lines once a setting, a race
-    # profile or the offering count has lengthened the number in them.
-    lua_h = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    help_w = int(re.search(r'EX\.ROW_LAYOUT_HELP = \{.*?"row_trend"\s*,\s*-?\d+\s*,\s*-?\d+\s*,'
-                           r'\s*(\d+)', lua_h, re.S).group(1))
-    live = [v for k, v in part.items() if k.startswith("HELPLIVE")]
-    assert len(live) == 5, "the bounds harness measured %d live guide lines, want 5" % len(live)
-    for text in live:
-        assert len(text) * px_per_char <= help_w, (
-            "the guide line %r reaches ~%.0fpx in its %dpx column once its number is at the "
-            "longest it can print - it clips mid-word" % (text, len(text) * px_per_char, help_w))
-    # A PENDING TITHE REPLACES LINE 2, and names the good, the amount and the deadline - the
-    # only place after the one event-feed message that the deadline is written down.
-    tithe = part.get("TITHE2", "")
-    assert len(tithe) <= budget, (
-        "the offerings footer's tithe line reaches %d chars (~%.0fpx) in an %dpx box at worst "
-        "case. Budget %d.%s  %r" % (len(tithe), len(tithe) * px_per_char, box_px, budget,
-                                    chr(10) + "  ", tithe))
-    assert re.search(r"demands 180 .+ within %d turns" % DEMAND_GRACE, tithe), (
-        "with a tithe pending, the offerings footer's line 2 does not name the amount and the "
-        "turns left: %r" % tithe)
-    # AND NO RAW FLOAT IN IT. The length check alone would pass a 0.30000001192093 that
-    # happened to fit, and the number would still read as broken on screen.
-    # Matched on the NUMBER, not on the wording around it: a phrase-anchored regex fails open
-    # the moment the sentence is reworded.
-    assert re.search(r"[0-9]+(\.[0-9])? gold", part["OFFER2"])             and not re.search(r"[0-9]\.[0-9]{4,}", part["OFFER2"]), (
-        "the offerings footer is not printing the rent through EX.num - a single-precision "
-        "MCT value reaches the player as 0.20000000298023: %r" % part["OFFER2"])
-
-    # Line 1 is Treasury + Worth + Rent + the shock clause. The three numbers are bounded by
-    # the game, not by us: a nine-figure treasury, an eight-figure position and a six-figure
-    # rent are all past anything reachable, and they cannot be at those ceilings together
-    # anyway (a 999,999 rent is 333,333 units held, which is not a 99,999,999 gold book at any
-    # price on the ladder). The separators are two spaces, not four, which is what makes room
-    # for the Worth clause.
-    numbers = len("Treasury: 999999999  Worth: 99999999g  Rent: -999999g")
-    l1 = "T" * numbers + "  " + part["SHAKEN"]
-    assert len(l1) <= budget, (
-        "the trade footer reaches %d chars (~%.0fpx) in an %dpx box at worst case - %d of "
-        "that is Treasury and Rent at their widest, %d the shock clause. Budget %d.%s  %r"
-        % (len(l1), len(l1) * px_per_char, box_px, numbers, len(part["SHAKEN"]), budget,
-           chr(10) + "  ", part["SHAKEN"]))
-
-    # The shock clause must be on line 1. On line 2 it is a fourth growing clause, and the
-    # line cannot hold it.
-    lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    code = NL.join(l for l in lua.splitlines() if not l.lstrip().startswith("--"))
-    m = re.search(r"local shaken = EX\.shock_summary\(\)(.*?)end", code, re.S)
-    assert m, "the shock clause is no longer appended to a footer line"
-    assert "l1 = l1" in m.group(1), (
-        "the shock clause is appended to a line other than l1. Line 2 already carries the war "
-        "index and two appetite clauses whose lists grow; a fourth is what overran the box.")
-
-    # THE DEFAULT CASE FIRST: most campaigns run with the player as the only Chaos Dwarf
-    # faction, so an empty guild is the single most-executed path through EX.guild_summary, not
-    # an edge case. EXACT match, not just non-empty - a dangling "Hostile:" with nothing after
-    # it, a stray comma, or a blank line would all still pass a non-empty check.
-    # .get(), NOT part[...]: the parse loop strips each line and splits on the first space, so
-    # a value mutated to "" leaves no space to split on and the key is never set; part[...]
-    # would raise a bare KeyError instead of the assertion message.
-    empty_case = part.get("GUILD_EMPTY", "")
-    assert empty_case == "No other house trades here.", (
-        "EX.guild_summary() with an empty guild returned %r, not the exact literal. This is "
-        "the DEFAULT path - most campaigns never spawn a second Chaos Dwarf faction - so a "
-        "dangling clause or stray comma here is not a rare edge case, it is what most players "
-        "see every turn." % empty_case)
-
-    # The Houses view footer. Same 880px box and the engine does not wrap, so the guild's
-    # discovered house count and its capped-at-2 hostile-name clause are what make the line
-    # unbounded - the same trap EX.appetite_summary documents above.
-    guild = part["GUILD"]
-    assert len(guild) <= budget, (
-        "the Houses view footer reaches %d chars (~%.0fpx) in an %dpx box at worst case, so "
-        "fit() will amputate it mid-list. Budget %d.%s  %r"
-        % (len(guild), len(guild) * px_per_char, box_px, budget, chr(10) + "  ", guild))
-    assert lua.count("EX.guild_summary()") >= 2, (
-        "EX.guild_summary is defined but the Houses view footer never calls it - the known "
-        "gap (no hostility or closed-market signal on the one view with no per-row tooltip to "
-        "carry it) stays open")
-
-    # THE CLOSURE BANNER, on both views. The Trade view is where the player buys, so the banner
-    # has to be there as well as on the Houses footer; one function drawn by both means the two
-    # cannot say different things about one closure.
-    closed = part["CLOSED"]
-    assert len(closed) <= budget, (
-        "the closure banner reaches %d chars (~%.0fpx) in an %dpx box at worst case. Budget "
-        "%d.%s  %r" % (len(closed), len(closed) * px_per_char, box_px, budget,
-                       chr(10) + "  ", closed))
-    assert part["GUILD_CLOSED"] == closed, (
-        "the Houses footer draws a different closure line from EX.closed_banner: %r vs %r"
-        % (part["GUILD_CLOSED"], closed))
-    assert "l2 = EX.closed_banner() or l2" in code, (
-        "the Trade view's footer never draws the closure banner. That is the view the player "
-        "buys from, and the banner reached only the Houses footer - so the one message the "
-        "player needs was on the one view they were not looking at.")
-    assert "EX.closed_banner()" in re.search(
-        r"function EX\.guild_summary\(\).*?" + NL + "end", code, re.S).group(0), (
-        "EX.guild_summary builds its own closure line again instead of sharing "
-        "EX.closed_banner with the Trade footer")
-
-    print("  footer bounds: appetite %d chars, trade line %d, guild line %d, closure banner "
-          "%d, offerings %d/%d (tithe %d) at worst case, budget %d"
-          % (len(l2), len(l1), len(guild), len(closed),
-             len(part["OFFER1"]), len(part["OFFER2"]), len(tithe), budget))
-
-
 def check_help_lines():
-    """Every line of the in-panel guide must fit the column it is printed into.
+    """The guide's two parts are found, and nothing it hides stays hidden.
 
-    The guide borrows the row components, so its two columns are whatever EX.ROW_LAYOUT_HELP
-    gives them, and text clips to its component with no error.
-
-    It also pins the ceiling nobody would otherwise notice, and the ceiling is GEOMETRY: the
-    rows_holder box divided by the row pitch (560 / 28 = 20), not a count of what the trade
-    view draws, because the Houses view's instrument list is DISCOVERED (vanilla ships about
-    eleven Chaos Dwarf factions and the lords pack adds ten). The box and the pitch live in
-    files that cannot see each other, so all three copies are cross-checked here: the height
-    off the shipped .twui.xml, the pitch and EX.MAX_ROWS off the Lua.
+    Whether each line fits its column is measured on the page itself, for every race and at the longest settings
+    (check_views: the help and e_help_worst boards).
     """
     lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    px_per_char = 6.7
-    markup = re.compile(r"\[\[[^\]]*\]\]")      # [[col:green]] etc: colour, not width
-    quoted = re.compile(r'"([^"]*)"')
-    nl = chr(10)
-
-    lay = re.search(r"EX\.ROW_LAYOUT_HELP = \{(.*?)" + nl + r"\}", lua, re.S)
-    assert lay, "EX.ROW_LAYOUT_HELP is gone"
-    boxes = dict((n, int(w)) for n, w in
-                 re.findall(r'\{\s*"(\w+)"\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*(\d+)', lay.group(1)))
-    for want in ("row_name", "row_trend"):
-        assert want in boxes, "%s has no explicit width in EX.ROW_LAYOUT_HELP" % want
-
-    block = re.search(r"EX\.HELP_PAGES = \{(.*?)" + nl + r"\}", lua, re.S)
-    assert block, "EX.HELP_PAGES is gone - the guide has no content"
-    consts = dict(re.findall(r'(EX\.TREND_\w+)\s*=\s*"([^"]*)"', lua))
-
-    # THE CEILING EACH PAGE IS HELD TO - the same number the trade view is held to further
-    # down. The guide takes the else-branch of EX.mode_instruments, so each page is handed
-    # COMMODITIES + LAYER2, never the panel's physical MAX_ROWS slots.
-    fixed = len(COMMODITIES) + len(LAYER2)
-
-    # NO TRAILING LOOKAHEAD. A `(?=\{|\})` after the closing "}," can never match on the LAST
-    # page: the outer regex stops at the "\n}" that closes EX.HELP_PAGES, so that brace is
-    # outside block.group(1) and the last page is silently dropped. Entry lines start with
-    # "{", never "}", so "\n\s*\}," alone anchors on nothing but a page's own closing line.
-    pages = re.findall(r"\{\s*--\s*PAGE \d+.*?\n(.*?)\n\s*\},", block.group(1), re.S)
-    assert len(pages) >= 2, (
-        "EX.HELP_PAGES has %d pages. The guide was full at 19 lines against 19 usable rows "
-        "before this feature added seven concepts a player cannot infer; one page cannot hold "
-        "it, which is what its own comment predicted - 'a twentieth line needs a real panel'."
-        % len(pages))
-
-    all_entries = []
-    for pi, page in enumerate(pages):
-        entries = []
-        for body in re.findall(r"\{([^{}]*)\}", page, re.S):
-            strings = quoted.findall(body)
-            if not strings:
-                continue
-            # The sentence is the last literal; anything before it, plus any EX.TREND_* constant
-            # named in the entry, makes up the term.
-            sentence = strings[-1]
-            term = "".join(strings[:-1])
-            for name, val in consts.items():
-                if name in body:
-                    term += markup.sub("", val)
-            entries.append((term, sentence))
-        assert entries, "guide page %d parsed to no lines" % (pi + 1)
-        assert len(entries) <= fixed, (
-            "guide page %d has %d lines but the guide loop only yields %d rows - the last %d "
-            "would never be drawn, silently. A longer page needs a panel of its own."
-            % (pi + 1, len(entries), fixed, len(entries) - fixed))
-
-        for term, sentence in entries:
-            for text, col in ((term, "row_name"), (sentence, "row_trend")):
-                need = len(markup.sub("", text)) * px_per_char
-                assert need <= boxes[col], (
-                    "guide page %d line %r is ~%.0fpx of text in the %dpx %s column - it "
-                    "clips mid-word with no error" % (pi + 1, text, need, boxes[col], col))
-
-        # TWO OF THESE LINES ARE REWRITTEN PER RACE by EX.bind_race, and the literal in the
-        # file is only the Chaos Dwarf case. The loop above cannot see the other races, so the
-        # longest substitution is measured here against the same box.
-        # EACH LINE IS PADDED BY ITS OWN SUBSTITUTION. The offerings line takes EX.patron()
-        # ("Hashut" 6 against "The Council" 11); the guild line takes EX.house_word() ("A Chaos
-        # Dwarf house" 19 against "A Southern Realms city" 22). Measuring both against one
-        # spread understates one of them, and that one clips mid-word with no error.
-        pad_patron = max(len(r["patron"]) for r in race_table().values()) - len("Hashut")
-        pad_house = (max(len(r["house_word"]) for r in race_table().values())
-                     - len("A Chaos Dwarf house"))
-        for name, page_i, mark, pad, what in (
-                ("EX.HELP_OFFER_LINE", 0, "Burn", pad_patron, "patron name"),
-                ("EX.HELP_GUILD_LINE", 1, "trades here", pad_house, "house word")):
-            mi = re.search(name + r"\s*=\s*(\d+)", lua)
-            if not mi or pi != page_i:
-                continue
-            term, sentence = entries[int(mi.group(1)) - 1]
-            assert mark in sentence, (
-                "%s points at %r, which does not look like the line bind_race rewrites"
-                % (name, sentence[:60]))
-            grown = (len(markup.sub("", sentence)) + pad) * px_per_char
-            assert grown <= boxes["row_trend"], (
-                "guide page %d line %r reaches ~%.0fpx in a %dpx column once the longest "
-                "%s is substituted in. Nothing else measures that - this loop only sees the "
-                "Chaos Dwarf literal."
-                % (pi + 1, sentence, grown, what, boxes["row_trend"]))
-        all_entries.extend(entries)
-    entries = all_entries
-
-    # THE BOX, THE PITCH AND THE CONSTANT, all three read rather than assumed.
-    xml = io.open(os.path.join(ROOT, "Modding Files", "pack", "ui", "campaign ui",
-                               "derpy_chd_exchange_panel.twui.xml"), encoding="utf-8").read()
-    # ANCHORED ON id="rows_holder", not on the tag name. The tag appears twice - once as a
-    # childless node in <hierarchy> and once as the real element in <components> - and a
-    # non-greedy read from the first one runs on into the PANEL'S height (700) and reports 25
-    # slots for a 560px box.
-    hm = re.search(r"<rows_holder\b[^>]*id=\"rows_holder\".*?height=\"(\d+)\"", xml, re.S)
-    assert hm, ("rows_holder has no height in the panel twui.xml - the parse is wrong, or "
-                "gen_exchange_ui.py has not been run")
-    holder_h = int(hm.group(1))
-    pm = re.search(r"EX\.ROW_PITCH\s*=\s*(\d+)", lua)
-    assert pm, "EX.ROW_PITCH is gone - nothing states how far apart EX.layout puts the rows"
-    pitch = int(pm.group(1))
-    mm = re.search(r"EX\.MAX_ROWS\s*=\s*(\d+)", lua)
-    assert mm, "EX.MAX_ROWS is gone - EX.mode_instruments has no ceiling to truncate at"
-    rows = holder_h // pitch
-    assert int(mm.group(1)) == rows, (
-        "EX.MAX_ROWS is %s but rows_holder is %dpx at a %dpx pitch, which is %d slots. Row %d "
-        "is MoveTo'd past the panel's bottom edge - drawn, interactive, and off screen, with "
-        "nothing erroring." % (mm.group(1), holder_h, pitch, rows, rows + 1))
-    # ...and EX.layout must actually USE the pitch rather than a second hardcoded 28.
-    # It goes through EX.pitch(), which is EX.ROW_PITCH zoomed for the Large size.
-    assert "i * EX.pitch()" in lua and "return EX.z(EX.ROW_PITCH)" in lua, (
-        "EX.layout no longer spaces its rows by EX.ROW_PITCH, so the constant this check "
-        "measures against is not the number the panel uses")
-
-    # NO VIEW MAY DRAW MORE ROWS THAN THE PANEL HAS. The trade, stats and offerings views draw
-    # a fixed list, so it is checked here; the Houses view's discovered list scrolls instead.
-    # (Each guide PAGE is checked against this same `fixed` cap above, in the page loop - a
-    # total across pages is not the right thing to compare, only what one page draws at once.)
-    assert fixed <= rows, (
-        "the trade view draws %d instruments into %d slots - the last %d are off the panel"
-        % (fixed, rows, fixed - rows))
+    pages = help_pages(lua)
 
     # THE ROWS MUST BE PUT BACK, and the thing that does it is EX.layout, not the guide.
     # The guide hides the rows it has no line for; EX.layout re-shows every row on the way
@@ -11717,19 +10924,20 @@ def check_help_lines():
     assert body.index("EX.layout()") < body.index("EX.refresh_panel()"), (
         "EX.set_mode refreshes before it lays out, so the guide's hidden rows are re-hidden "
         "after layout showed them - leaving the guide would strand the last commodities")
+    print("  guide: %s lines, one list" % " + ".join(str(len(p)) for p in pages))
 
-    budget = 118
-    for name in ("EX.HELP_FOOT1", "EX.HELP_FOOT2"):
-        m = re.search(re.escape(name) + r'\s*=\s*"([^"]*)"', lua)
-        assert m, "%s is gone" % name
-        assert len(m.group(1)) <= budget, (
-            "%s is %d chars against a %d budget - fit() will amputate it"
-            % (name, len(m.group(1)), budget))
-    # `fixed`, not `rows`: the guide is handed COMMODITIES + LAYER2 by EX.mode_instruments,
-    # never the panel's physical 20 slots. Printing the larger number read as headroom that
-    # does not exist.
-    print("  guide: %d pages, %d lines total, all inside their columns "
-          "(%d rows/page cap, %d panel slots)" % (len(pages), len(entries), fixed, rows))
+
+def help_pages(lua):
+    """EX.HELP_PAGES as its two lists of source lines."""
+    block = re.search(r"EX\.HELP_PAGES = \{(.*?)" + NL + r"\}" + NL, lua, re.S)
+    assert block, "EX.HELP_PAGES is gone - the guide has no content"
+    pages = []
+    for chunk in re.split(r"\n    \{ -- THE ", block.group(1)):
+        entries = [l.strip() for l in chunk.splitlines() if l.startswith("        { ")]
+        if entries:
+            pages.append(entries)
+    assert len(pages) == 2, "expected the guide's 2 parts, parsed %d" % len(pages)
+    return pages
 
 
 def check_tooltips():
@@ -11962,44 +11170,44 @@ def check_tooltips():
             k, _, v = line.partition(" ")
             have[k] = v
 
-    legend = "[" + tips["trade"]["hdr_trend"] + "]"
-    assert have.get("trade_trend") == legend, (
-        "the Trade view's Trend column does not carry its own tooltip: %s"
-        % have.get("trade_trend"))
+    legend = "[" + tips["trade"]["hdr_spark"] + "]"
+    assert have.get("trade_spark") == legend, (
+        "the Trade view's bars does not carry its own tooltip: %s"
+        % have.get("trade_spark"))
     # THE HEADER CARRIES THE COLUMN TOOLTIP PLUS THE SORT LINE, and the sort line is checked
     # rather than tolerated: it is the only thing telling the player a header responds to a
     # click at all, and a "||" split with no literal text in front of it draws the pipes.
     SORT_UNSORTED = "||Click to sort this column low to high."
-    assert have.get("trade_hdr_trend") == legend[:-1] + SORT_UNSORTED + "]", (
-        "the Trade view's Trend HEADER does not carry the tooltip plus its sort line: %s"
-        % have.get("trade_hdr_trend"))
-    # The Log's What-happened column is NOT sortable, so its header must carry no sort line -
+    assert have.get("trade_hdr_spark") == legend[:-1] + SORT_UNSORTED + "]", (
+        "the Trade view's bars' HEADER does not carry the tooltip plus its sort line: %s"
+        % have.get("trade_hdr_spark"))
+    # The Log draws no bars, so its header must carry no sort line -
     # an invitation to click a column that does nothing is worse than no invitation.
-    assert SORT_UNSORTED not in (have.get("log_trend") or ""), (
-        "the Log's un-sortable column advertises a sort: %s" % have.get("log_trend"))
-    assert have.get("trade_trend_interactive") == "true", (
+    assert SORT_UNSORTED not in (have.get("log_spark") or ""), (
+        "the Log's un-sortable column advertises a sort: %s" % have.get("log_spark"))
+    assert have.get("trade_spark_interactive") == "true", (
         "a cell with tooltip text is not interactive, so the text is set, correct and never "
         "reached on hover")
     for key, why in (
-            ("log_trend", "the Log's What-happened column"),
+            ("log_spark", "the bars' column on the Log"),
             ("log_price", "a column the Log does not draw at all"),
-            ("houses_then_log_trend", "the Log's column after the Houses view - the exact "
+            ("houses_then_log_spark", "the Log's column after the Houses view - the exact "
                                       "path that shipped the wrong tooltip"),
-            ("trade_house_trend", "a house row, which the Trade view does not draw at all")):
+            ("trade_house_spark", "a house row, which the Trade view does not draw at all")):
         assert have.get(key) == "[]", (
             "%s still answers with the previous view's tooltip: %s. EX.TIPS has no log entry, "
             "so every cell must come back empty." % (why, have.get(key)))
         assert have.get(key + "_interactive") == "false", (
             "%s was cleared but left interactive - it goes on eating the mouse and draws an "
             "empty tooltip box over the row" % why)
-    assert have.get("log_hdr_trend") == "[]", (
-        "the Log's Trend header keeps the last view's tooltip: %s"
-        % have.get("log_hdr_trend"))
-    assert have.get("houses_trend") == "[" + tips["houses"]["hdr_trend"] + "]", (
-        "the Houses view's Trend column lost its own tooltip: %s" % have.get("houses_trend"))
-    assert have.get("back_to_trade_trend") == legend, (
+    assert have.get("log_hdr_spark") == "[]", (
+        "the Log's bars' header keeps the last view's tooltip: %s"
+        % have.get("log_hdr_spark"))
+    assert have.get("houses_spark") == "[" + tips["houses"]["hdr_spark"] + "]", (
+        "the Houses view's bars lost its own tooltip: %s" % have.get("houses_spark"))
+    assert have.get("back_to_trade_spark") == legend, (
         "the column stays silent after a visit to the Log: %s. A clear that cannot be undone "
-        "is the same bug facing the other way." % have.get("back_to_trade_trend"))
+        "is the same bug facing the other way." % have.get("back_to_trade_spark"))
     print("  tooltip run: cleared on the Log, restored on the way back")
 
 
@@ -12172,160 +11380,6 @@ def check_ai_turn_gate():
           "and the tooltip says why")
 
 
-def check_header_labels():
-    """A header label must fit its own box, and must not run into the next label.
-
-    The width rules in gen_exchange_ui.py are about where a header sits relative to its column
-    and its neighbour; none of them looks at the text.
-
-    TWO THINGS THIS OWNS, and it owns both because this is the only place the LABELS are read.
-
-    1. THE BOX IS NOT THE USABLE WIDTH: `textxoffset` comes off it. "Trend" at ~33.5px fits a
-       36px box and draws "Tr..." once textxoffset=4 leaves 32px. A measurement that ignores
-       the offset is a measurement of the wrong box.
-    2. THE GAP BETWEEN TWO LABELS, not between two boxes. A right-aligned header (hdr_spark)
-       starts its text inside its own box, so the box gap understates the real separation.
-       Text positions are computed here from align + offset and compared directly; the box
-       rule in gen_exchange_ui.py covers only the case it actually models.
-    """
-    lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    # ALIGNMENT AND OFFSET COME OFF THE SHIPPED XML, not off the generator that wrote it - this
-    # is the file the game reads, and a header's text metrics are static across all four modes.
-    def header_metrics(name):
-        xml = io.open(os.path.join(ROOT, "Modding Files", "pack", "ui", "campaign ui", name),
-                      encoding="utf-8").read()
-        out = {}
-        for blk in re.finditer(r'<(hdr_\w+)\s[^>]*>\s*<states>(.*?)</states>', xml, re.S):
-            a = re.search(r'texthalign="(\w+)"', blk.group(2))
-            o = re.search(r'textxoffset="([\d.]+)', blk.group(2))
-            if a and o:
-                out[blk.group(1)] = (a.group(1), float(o.group(1)))
-        assert len(out) >= 7, ("only %d headers found in %s - the parse is wrong, or "
-                               "gen_exchange_ui.py has not been run" % (len(out), name))
-        return out
-    metrics = header_metrics("derpy_chd_exchange_panel.twui.xml")
-    block = re.search(r"EX\.HEADERS = \{(.*?)" + chr(10) + r"\}", lua, re.S)
-    assert block, "EX.HEADERS is gone"
-    # A LABEL IS A LUA EXPRESSION, NOT ALWAYS A LITERAL. hdr_spark is
-    # "Last " .. EX.SPARK_BARS .. " turns", and a read of the first quoted run alone measures
-    # the panel's widest header as five characters. Resolve the constant, fold the
-    # concatenation, then refuse any label still carrying one.
-    body = NL.join(l for l in block.group(1).splitlines()
-                   if not l.lstrip().startswith("--"))
-    sb = re.search(r"EX\.SPARK_BARS\s*=\s*(\d+)", lua)
-    assert sb, "EX.SPARK_BARS is gone"
-    body = re.sub(r'"\s*\.\.\s*"', "", body.replace("EX.SPARK_BARS", '"%s"' % sb.group(1)))
-    left = re.search(r'(hdr_\w+)\s*=\s*"[^"]*"\s*\.\.', body)
-    assert not left, (
-        "%s's label is still a concatenation after folding, so only its first literal would be "
-        "measured - and a header measured short is a header that clips in silence."
-        % left.group(1) if left else "")
-    tables = {"trade": "EX.PANEL_LAYOUT", "stats": "EX.PANEL_LAYOUT_STATS",
-              "offer": "EX.PANEL_LAYOUT_OFFER", "houses": "EX.PANEL_LAYOUT_HOUSES",
-              "help": "EX.PANEL_LAYOUT_HELP"}
-    # AT BOTH SIZES. Large is this layout zoomed by EX.z (gen_exchange_ui.zl) with every header
-    # at body_16, and no label has a live reading at that font, so its widths are ESTIMATED:
-    # the measured width times LARGE_HEADER_FACTOR. An estimate, named as one. It catches a box
-    # that is plainly too small and nothing finer; replace it with live body_16 readings.
-    import gen_exchange_ui as U
-    sizes = (("normal", metrics, lambda v: v, 1.0),
-             ("large", header_metrics("derpy_chd_exchange_panel_large.twui.xml"), U.zl,
-              LARGE_HEADER_FACTOR))
-    checked = 0
-    for size, mets, z, factor in sizes:
-        for mode, tbl in tables.items():
-            m = re.search(mode + r"\s*=\s*\{(.*?)\}", body, re.S)
-            assert m, "EX.HEADERS.%s is gone" % mode
-            labels = dict(re.findall(r'(hdr_\w+)\s*=\s*"([^"]*)"', m.group(1)))
-            lay = re.search(re.escape(tbl) + r" = \{(.*?)" + chr(10) + r"\}", lua, re.S)
-            assert lay, "%s is gone" % tbl
-            boxes = dict((n, z(int(w))) for n, w in
-                         re.findall(r'\{\s*"(hdr_\w+)"\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*(\d+)',
-                                    lay.group(1)))
-            xs = dict((n, z(int(x))) for n, x in
-                      re.findall(r'\{\s*"(hdr_\w+)"\s*,\s*(-?\d+)', lay.group(1)))
-            spans = {}
-            for hid, text in labels.items():
-                if hid not in boxes:
-                    continue                      # no explicit width: the xml default applies
-                align, tx = mets[hid]
-                assert text in HEADER_LABEL_PX, (
-                    "%s header %s is %r, which has never been measured. Add it to HEADER_LABEL_PX "
-                    "from a live TextDimensionsForText reading - do NOT estimate from a character "
-                    "count, which is how a 38px \"Trend\" went into a 36px box and drew \"Tr...\"."
-                    % (mode, hid, text))
-                need = HEADER_LABEL_PX[text] * factor
-                checked += 1
-                assert need <= boxes[hid] - tx, (
-                    "%s %s header %s is %r - %dpx of text in a %dpx box less %.0fpx of "
-                    "textxoffset, so it clips mid-word with no error and only a screenshot would "
-                    "show it" % (size, mode, hid, text, need, boxes[hid], tx))
-                # Where the LABEL actually lands, which is the only thing a reader sees.
-                if align == "Right":
-                    end = xs[hid] + boxes[hid] - tx
-                    spans[hid] = (end - need, end)
-                elif align == "Center":
-                    mid = xs[hid] + boxes[hid] / 2.0
-                    spans[hid] = (mid - need / 2, mid + need / 2)
-                else:
-                    spans[hid] = (xs[hid] + tx, xs[hid] + tx + need)
-            ordered = sorted((v[0], k) for k, v in spans.items())
-            for (_s1, a), (_s2, b) in zip(ordered, ordered[1:]):
-                gap = spans[b][0] - spans[a][1]
-                assert gap >= 12, (
-                    "%s %s: %r and %r are %.0fpx apart and read as one run-on phrase. That is how "
-                    "the header row once read \"Trend Last 12 turns\" (2026-09-05)."
-                    % (size, mode, labels[a], labels[b], gap))
-    assert checked >= 12, "only %d header labels were measured - the parse is wrong" % checked
-
-    # THE RUNTIME VARIANTS. EX.bind_race rewrites EX.HEADERS.offer.hdr_trend to
-    # "<patron> grants" after the bind, so the literal in the file is only ever the Chaos
-    # Dwarf case and a static read of EX.HEADERS never sees the other three.
-    lay = re.search(r"EX\.PANEL_LAYOUT_OFFER = \{(.*?)" + chr(10) + r"\}", lua, re.S)
-    assert lay, "EX.PANEL_LAYOUT_OFFER is gone"
-    trend_box = int(re.search(r'\{\s*"hdr_trend"\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*(\d+)',
-                              lay.group(1)).group(1))
-    _align, trend_tx = metrics["hdr_trend"]
-    bounded = 0
-    for culture, row in sorted(race_table().items()):
-        label = row["patron"] + " grants"
-        assert label in HEADER_LABEL_PX or label in HEADER_LABEL_BOUND, (
-            "%r has neither a measured width nor a declared bound. A label in neither table is "
-            "REFUSED rather than estimated - the check ran on a 6.7px/char guess for its whole "
-            "life and passed a 36px box holding a 38px \"Trend\", which drew \"Tr...\" twice "
-            "before anyone asked the engine." % label)
-        if label in HEADER_LABEL_PX:
-            need = HEADER_LABEL_PX[label]
-            checked += 1
-        else:
-            # A BOUND MUST STILL BE AN UPPER BOUND, or it is just an estimate with a nicer
-            # name. 9.0px/char is the rate the measuring run showed overstates every string;
-            # a bound below it would be claiming knowledge this file does not have.
-            need = HEADER_LABEL_BOUND[label]
-            assert need >= 9.0 * len(label) - 0.5, (
-                "%r is bounded at %dpx, under the 9.0px/char rate (%.0fpx) that the 2026-09-08 "
-                "run proved overstates every measured string. A bound below the only rate "
-                "known to be safe is an estimate wearing a bound's name - measure it instead."
-                % (label, need, 9.0 * len(label)))
-            bounded += 1
-        assert need <= trend_box - trend_tx, (
-            "%s's offerings header %r needs %dpx in a %dpx box less %.0fpx of textxoffset"
-            % (culture, label, need, trend_box, trend_tx))
-
-    # AND NOTHING BOUNDED MAY LINGER UNMEASURED WITHOUT BEING SEEN. The count is printed, not
-    # silently absorbed, because the whole failure this table exists to stop is a number
-    # nobody looked at again.
-    stale = sorted(set(HEADER_LABEL_BOUND) & set(HEADER_LABEL_PX))
-    assert not stale, (
-        "%s appear in BOTH the measured table and the bounds table. Once a real reading "
-        "exists the bound has to go, or the check silently prefers one of two answers."
-        % ", ".join(stale))
-
-    print("  header labels: %d measured and %d bounded (9.0px/char, unmeasured - see "
-          "HEADER_LABEL_BOUND), all fit their boxes and clear their neighbours"
-          % (checked, bounded))
-
-
 def check_help_line_indices():
     """EX.HELP_OFFER_LINE and EX.HELP_GUILD_LINE point at the sentences bind_race rewrites.
 
@@ -12335,14 +11389,7 @@ def check_help_line_indices():
     check_help_lines measures lengths rather than meanings, so nothing else would see it.
     """
     lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    block = re.search(r"EX\.HELP_PAGES = \{(.*?)" + NL + r"\}" + NL, lua, re.S)
-    assert block, "EX.HELP_PAGES is gone"
-    pages = []
-    for chunk in re.split(r"\n    \{ -- PAGE", block.group(1)):
-        entries = [l.strip() for l in chunk.splitlines() if l.startswith("        { ")]
-        if entries:
-            pages.append(entries)
-    assert len(pages) == 2, "expected 2 guide pages, parsed %d" % len(pages)
+    pages = help_pages(lua)
 
     for name, page, want in (("EX.HELP_OFFER_LINE", 0, "Offerings"),
                              ("EX.HELP_GUILD_LINE", 1, "Guild")):
@@ -12357,61 +11404,6 @@ def check_help_line_indices():
             "campaign start; pointing it at the wrong line replaces an unrelated sentence "
             "with the per-race one and nothing errors."
             % (name, pages[page][i - 1][:60], want))
-
-
-def check_footer_literals():
-    """A footer line built ONLY from string literals must fit its box without fit().
-
-    fit() exists because the appetite and shock summaries are unbounded (they name one
-    commodity per shaken good), so a character budget on THOSE is the wrong tool. A line made
-    of nothing but literals is not that case: its length is known right here, and letting
-    fit() amputate it stops the sentence mid-thought ("...than the same regions ...").
-    """
-    lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    # The box and the font were both measured with TextDimensionsForText.
-    box_px, px_per_char = 880, 6.7
-    ceiling = int(box_px / px_per_char)          # ~131, where fit() starts cutting
-    budget = 118                                 # ~790px, ~10% margin
-
-    # The stats footer is the only pair with no variable in it. Pull both assignments and
-    # concatenate their literals in order; a line joining anything unquoted is skipped,
-    # which is the point: those are the unbounded ones fit() exists for.
-    # ANCHORED ON INDENT, not on the next "elseif" anywhere. "elseif stats then" appears twice,
-    # once inside the row filler (twelve spaces) and once at function-body level for the footer
-    # (four). A match to the next elseif anywhere depends on the row filler's own branches and
-    # silently finds zero static lines when they change.
-    open_re = chr(10) + "    elseif stats then"
-    close_re = chr(10) + "    elseif"
-    blocks = [m.group(1) for m in
-              re.finditer(open_re + "(.*?)" + close_re, lua, re.S)]
-    assert len(blocks) == 1, (
-        "expected exactly one function-level stats block, found %d" % len(blocks))
-    assert "l1 = " in blocks[0], "the function-level stats block assigns no footer lines"
-    block = blocks[0]
-    lit = re.compile(r'"((?:[^"\\]|\\.)*)"')
-    nxt = r"(?=" + chr(10) + r"\s*(?:l[12] =|end|elseif))"
-    found = 0
-    # The captured block stops BEFORE the closing elseif, so the last assignment has no
-    # terminator to look ahead to. Put one back rather than loosening the lookahead.
-    for name, body in re.findall(r"(l[12]) = (.*?)" + nxt, block + chr(10) + "elseif",
-                                 re.S):
-        chunks = lit.findall(body)
-        stripped = lit.sub("", body)
-        # anything left but concatenation dots, comments and whitespace means a variable
-        stripped = re.sub(r"--[^" + chr(10) + r"]*", "", stripped)
-        if re.sub(r"[.\s]", "", stripped):
-            continue
-        text = "".join(chunks)
-        found += 1
-        assert len(text) <= budget, (
-            "static footer %s is %d chars (~%.0fpx) against an %dpx box - fit() amputates it "
-            "in game and the sentence stops mid-word. Budget is %d chars (ceiling %d)."
-            % (name, len(text), len(text) * px_per_char, box_px, budget, ceiling)
-            + chr(10) + "  " + repr(text))
-    assert found == 2, (
-        "expected 2 fully-static footer lines in the stats view, found %d - if one now takes "
-        "a variable it becomes fit()'s problem, but make that deliberate" % found)
-    print("  footer literals: %d static lines, all within %d chars" % (found, budget))
 
 
 def check_hud_income():
@@ -15752,10 +14744,11 @@ end
 -- the shipped case (the Task 3 fixture posts glass twice) and would collide on one component.
 EX.mode = EX.MODE_DEALS
 print("t5_rows " .. table.concat(EX.mode_instruments(), ","))
-print("t5_layout " .. tostring(EX.panel_layout() == EX.PANEL_LAYOUT_DEALS)
+print("t5_layout " .. tostring(EX.page_layout() == EX.PANEL_LAYOUT_DEALS)
       .. "/" .. tostring(EX.row_layout() == EX.ROW_LAYOUT_DEALS))
 print("t5_headers " .. tostring(EX.HEADERS[EX.view()] ~= nil))
-print("t5_footer_n " .. EX.deals_line())
+print("t5_empty_n " .. tostring(EX.empty_line()))
+print("t5_foot " .. EX.deals_footer())
 
 -- THE EMPTY STATES, ALL THREE, AND THEY MUST DIFFER. This is the whole reason EX.deal_ok
 -- returns can_issue and score separately - a page that renders "nobody is eligible" and
@@ -16316,18 +15309,7 @@ do
     print("idx_leave " .. st() .. "/" .. tostring(was))
     EX.culture_cache.h4 = "cc"
 end
--- THE TREND: last round against the one before.
-reset_idx()
-EX.houses = { "h1", "h2", "h3", "h4" }
 GONEI, EX.delisted = {}, {}
-PXI = { h1 = 1000, h2 = 2000, h3 = 3000, h4 = 4000 }
-EX.index_sync(true)
-PXI.h4 = 6000
-EX.index_sync(true)
-print("idx_trend_up " .. tostring(EX.index_trend("cc") == EX.TREND_UP))
-PXI.h4 = 2000
-EX.index_sync(true)
-print("idx_trend_down " .. tostring(EX.index_trend("cc") == EX.TREND_DOWN))
 -- ON LOAD (2026-09-30): a save older than the index has none, and only the turn round made
 -- one - the page read "No index: fewer than two houses" over twenty. EX.index_open creates a
 -- missing index at load, and leaves an existing one alone: no join, no trend roll.
@@ -17144,8 +16126,6 @@ def check_index(have):
     eq("idx_saved", "true", "the index state did not survive the save's encode and decode")
     eq("idx_leave", "2/h1,h3/1900000/1900000",
        "a member that left alive (no longer your culture) must leave at full value")
-    eq("idx_trend_up", "true", "the trend does not compare the last round with the one before")
-    eq("idx_trend_down", "true", "the trend does not show a fall")
     eq("idx_open_new", "4/h1,h2,h3,h4/2500000",
        "a save with no index must get one on load, at the average - seen 2026-09-30 on a save "
        "older than the index: 'No index: fewer than two houses' over twenty houses")
@@ -17902,33 +16882,26 @@ def check_lua_books():
         "on the clicking machine and on no other, which is the desync the transport exists to "
         "prevent; in singleplayer mp_send calls the op directly, so there is no cost to it.")
 
-    # THE DISPLAY SITES. EX.trade charging buy_price is only half the invariant - a Buy
-    # column reverted to EX.price still passes every check above while the panel goes back
-    # to lying about the price. Anchored on the unique line immediately AFTER each row_price
-    # write (the houses branch's dividend line, the commodities branch's sell_price line) so
-    # neither regex can slide onto the other display site, onto EX.trade's charge line, or
-    # onto row_price's many non-price uses (layout tables, ROW_CELLS, the header map, the
-    # "-" placeholders, offer_cost, the stats percentage).
-    houses_price = re.search(
-        r'set_text\(row, "row_price", tostring\(EX\.(\w+)\(res\)\)\)\s*'
-        r'\n\s*set_text\(row, "row_sell", "\+" \.\. EX\.dividend\(res\)\)', code)
-    assert houses_price, "the houses-view Buy column write is gone or reshaped"
-    assert houses_price.group(1) == "buy_price", (
-        "the houses-view Buy column draws EX.%s(res) while EX.trade charges buy_price. "
-        "The displayed price must equal the charged price - anything else and the panel "
-        "lies about the price." % houses_price.group(1))
+    # THE DISPLAY SITES. EX.trade charging buy_price is only half the invariant - a price drawn off
+    # EX.price still passes every check above while the panel goes back to lying about it. Each row's own
+    # draw function is read, so neither match can slide onto the other.
+    def body_of(name):
+        m = re.search(r"function EX\." + name + r"\(.*?" + NL + "end", code, re.S)
+        assert m, "EX.%s is gone" % name
+        return m.group(0)
+    hr, comm = body_of("draw_house_row"), body_of("draw_trade_row")
+    houses_price = re.findall(r'set_text\(row, "row_price", (.*)\)' + NL, hr)
+    assert houses_price == ["EX.comma(EX.buy_price(res))"], (
+        "the Houses row draws %s as its price while EX.trade charges buy_price. The displayed price must "
+        "equal the charged price" % houses_price)
 
-    # THE COMMODITIES VIEW DRAWS THROUGH EX.price_cell, which appends the hostility markup to the
+    # THE GOODS ROW DRAWS THROUGH EX.price_cell, which appends the hostility markup to the
     # number, so display-equals-charge is two assertions: the cells go through price_cell, and
     # price_cell's NUMBER is buy_price / sell_price and nothing else.
-    commodity_price = re.search(
-        r'set_text\(row, "row_price", why and "-" or EX\.price_cell\(res, (\w+)\)\)\s*'
-        r'\n\s*set_text\(row, "row_sell", EX\.price_cell\(res, (\w+)\)\)', code)
-    assert commodity_price, "the commodities-view Buy/Sell column writes are gone or reshaped"
-    assert commodity_price.group(1) == "true" and commodity_price.group(2) == "false", (
-        "the Buy and Sell cells pass the same side to EX.price_cell (%s / %s), so one of the "
-        "two columns is drawing the other's price"
-        % (commodity_price.group(1), commodity_price.group(2)))
+    for cell_id, want in (("row_price", 'why and EX.dim("-") or EX.price_cell(res, true)'),
+                          ("row_sell", "EX.price_cell(res, false)")):
+        got = re.findall(r'set_text\(row, "%s", (.*)\)' % cell_id + NL, comm)
+        assert got == [want], "the Goods row draws %s as %s, not %s" % (cell_id, got, want)
     cell = code[code.find("function EX.price_cell"):]
     cell = cell[:cell.find(chr(10) + "end")]
     assert "EX.buy_price(res)" in cell and "EX.sell_price(res)" in cell, (
@@ -18154,27 +17127,16 @@ def check_lua_books():
     assert sb and "EX.hold_guild()" in sb.group(0) and "EX.free_guild()" in sb.group(0), (
         "EX.step_books does not hold the stance vector for the turn step - house_desire's "
         "front-run term asks stance_of once per house per commodity")
-    rp = re.search(r"function EX\.refresh_panel\(\)(.*?)" + NL + r"end\s*"
-                   + r"EX\.PANEL_LAYOUT_OFFER", code, re.S)
-    assert rp, "EX.refresh_panel is gone or reshaped"
-    rp = rp.group(1)
-    assert "EX.hold_guild()" in rp and "EX.free_guild()" in rp, (
-        "EX.refresh_panel does not hold the stance vector - it evaluates EX.hostility four "
-        "times per row (buy_price, sell_price, buy_tip, sell_tip)")
-    # ...on the COMMODITY branch's own marker, not on ipairs(EX.mode_instruments()): the guide
-    # branch above has a loop of its own over the same call, and .index() would find that one.
-    assert rp.index("EX.hold_guild()") < rp.index("local why, why_label = EX.buy_refusal(res)"), (
-        "the hold opens after the row loop it exists for")
-    assert rp.index("EX.hold_guild()") < rp.index("EX.free_guild()"), (
-        "EX.refresh_panel frees the hold before it takes it")
-    # THE GUIDE RETURNS EARLY. Opening the hold above that return leaks it, and a leaked hold
-    # is a stance vector that outlives its diplomacy.
-    # ANCHORED ON EX.help_lines(), which appears once and only in the guide branch: "if EX.mode
-    # == EX.MODE_HELP then" is a SUBSTRING of the title bar's elseif thirty lines earlier, so
-    # .index() would find that one and pass with the hold moved anywhere below it.
-    assert rp.index("EX.help_lines()") < rp.index("EX.hold_guild()"), (
-        "EX.hold_guild() is taken before the guide's early return, so opening the guide leaks "
-        "the hold and every price after it is stanced off a frozen vector")
+    # EX.refresh_panel holds, runs EX.refresh_held protected, and frees on both ways out. A refresh inside somebody
+    # else's hold leaves that hold standing.
+    rp, held = body_of("refresh_panel"), body_of("refresh_held")
+    at = [rp.find(s) for s in ("if EX.guild_hold then return EX.refresh_held() end", "EX.hold_guild()",
+                               "pcall(EX.refresh_held)", "EX.free_guild()", "error(r, 0)")]
+    assert -1 not in at and at == sorted(at), (
+        "EX.refresh_panel does not hold the stance vector round the whole draw and free it on both ways out "
+        "(%s) - a priced row evaluates EX.hostility four times" % at)
+    for draw in ("draw_house_row", "draw_trade_row"):
+        assert "each(EX.%s)" % draw in held, "EX.refresh_held never draws EX.%s" % draw
     turn = turn_body(code)
     assert "EX.free_guild()" in turn, (
         "nothing frees the stance memo on a turn boundary. Both holds are scoped and close "
@@ -18243,8 +17205,6 @@ def check_lua_books():
 
     # THE HOUSES ROW IS THE OTHER RENDER PATH. EX.trade guards on EX.blocked with no is_house
     # exemption, so a share buy IS refused while the market is shut, and its button must say so.
-    hr = rp[rp.index('set_text(row, "row_supply",'):]
-    hr = hr[:hr.index("set_text(row, \"row_trend\", EX.trend_arrow(res))")]
     assert "EX.buy_refusal(res)" in hr, (
         "the HOUSES row never asks EX.buy_refusal, so its Buy button stays enabled and reading "
         "'Buy 5' while the war lock makes EX.trade refuse it - seven live-looking dead controls, "
@@ -18252,21 +17212,19 @@ def check_lua_books():
     assert "EX.set_off(bb, why ~= nil)" in hr, (
         "the houses row does not disable its Buy button from EX.buy_refusal")
     # SELLING IS NEVER REFUSED - the design's safety valve, on paper as on commodities. Both
-    # rows draw Sell through EX.draw_sell, which greys it only below one lot held (the one sell
-    # EX.apply_trade cannot make) and must never ask what refuses a BUY.
-    # THE LAST buy_refusal, not the first: the Houses branch comes first in the row loop and
-    # asks the same question, so an index() slice reads the Houses row and calls it Trade.
-    comm_sell = rp[rp.rindex("local why, why_label = EX.buy_refusal(res)"):]
-    assert "EX.draw_sell(bs, res)" in hr and "EX.draw_sell(bs, res)" in comm_sell, (
-        "a Houses or Trade row no longer draws its Sell button through EX.draw_sell, so its "
-        "greyed state and tooltip are whatever the last view left")
+    # rows draw Sell through EX.draw_held and EX.draw_sell, which greys it only below one lot held (the one
+    # sell EX.apply_trade cannot make) and must never ask what refuses a BUY.
+    assert "EX.draw_sell(row, bs, res)" in body_of("draw_held"), (
+        "EX.draw_held no longer draws its Sell button through EX.draw_sell")
+    assert "EX.draw_held(row, res," in hr and "EX.draw_held(row, res," in comm, (
+        "a Houses or Goods row no longer draws its holding and its Sell button through EX.draw_held, so "
+        "the greyed state and tooltip are whatever the last view left")
     ds = re.search(r"function EX\.draw_sell\(.*?" + NL + "end", code, re.S)
     assert ds, "EX.draw_sell is gone"
     for gate in ("buy_refusal", "blocked", "market_closed", "refused_by", "war"):
         assert gate not in ds.group(0), (
             "EX.draw_sell reads %s. Selling always stays open to anyone holding a lot - the "
             "war lock and a house's refusal are buy-side only." % gate)
-    comm = rp[rp.rindex("local why, why_label = EX.buy_refusal(res)"):]
     # ONE SetDisabled IN THE FILE, INSIDE EX.set_off. SetDisabled alone stops the click and
     # draws nothing, so a call that bypasses set_off is a control that is dead and looks alive.
     raw = [ln for ln in code.split(NL) if ":SetDisabled(" in ln and not ln.lstrip().startswith("--")]
@@ -18282,7 +17240,7 @@ def check_lua_books():
     assert "bb:SetDisabled(false)" not in comm, (
         "the commodities row still force-enables its Buy button somewhere after the refusal "
         "check")
-    assert "set_tip(bb, why or EX.TIP_BUY)" in comm, (
+    assert 'row_tip(row, "btn_buy", why or EX.TIP_BUY)' in comm, (
         "the Buy button carries no reason. Written BOTH ways every refresh on purpose: a "
         "refusal lifts when the standing mends or the house's book sells down, and a button "
         "still carrying last turn's reason is the same lie facing the other way.")
@@ -18297,10 +17255,10 @@ def check_lua_books():
         "second return value exists to remove.")
     # ...AND THE CLOSURE IS SURFACED WHERE THE PLAYER BUYS. EX.guild_summary draws the banner on
     # the HOUSES footer only; without this the Trade view says nothing while every Buy refuses.
-    assert "l2 = EX.closed_banner() or l2" in rp, (
-        "the Trade view's footer never draws the closure banner. It is the view the player "
-        "actually buys from, and EX.guild_summary puts the banner on the Houses footer only.")
-    gs = re.search(r"function EX\.guild_summary\(\).*?" + NL + "end", code, re.S)
+    assert "l1 = EX.closed_banner()" in held, (
+        "the Goods page's foot never draws the closure banner. It is the page the player "
+        "actually buys from, and EX.guild_summary puts the banner on the Houses foot only.")
+    gs = re.search(r"function EX\.guild_summary\(.*?" + NL + "end", code, re.S)
     assert gs and "EX.closed_banner()" in gs.group(0), (
         "EX.guild_summary no longer shares EX.closed_banner with the Trade footer - one "
         "closure must not read two different ways depending on which view is up")
@@ -19777,8 +18735,8 @@ def check_lua_books():
     assert have["t5_buy_offer"].startswith("Buys 1 lot of "), (
         "a one-lot deal the actor BUYS reads %r; singular, and the actor's verb."
         % have["t5_buy_offer"])
-    assert have["t5_sell_price"] == "940g", have["t5_sell_price"]
-    assert have["t5_sell_total"] == "2820g" and have["t5_buy_total"] == "1060g", (
+    assert have["t5_sell_price"] == "940", have["t5_sell_price"]
+    assert have["t5_sell_total"] == "2,820" and have["t5_buy_total"] == "1,060", (
         "the total column reads %r and %r; it is the price times the lots, which is what the "
         "player actually pays or gets." % (have["t5_sell_total"], have["t5_buy_total"]))
     # THE SIGNED EDGE, BOTH DIRECTIONS AND ROUNDED SYMMETRICALLY. 940 against 1000 is exactly
@@ -19834,16 +18792,16 @@ def check_lua_books():
     # THE THREE EMPTY STATES MUST ALL DIFFER, and from the populated line. If any two collapse
     # to one sentence, returning can_issue and score separately bought nothing.
     foots = [have["t5_foot_none"], have["t5_foot_declined"], have["t5_foot_off"],
-             have["t5_foot_unknown"], have["t5_footer_n"]]
+             have["t5_foot_unknown"], have["t5_foot"]]
     assert len(set(foots)) == len(foots), (
         "two of the deals footer's five states read the same sentence:\n  " +
         "\n  ".join(foots))
     assert "switched off" in have["t5_foot_off"], (
         "the switch is off and the footer says %r - the player must be told it is a setting "
         "and not an empty market." % have["t5_foot_off"])
-    assert have["t5_footer_n"].startswith("3 deals are"), (
-        "the populated footer reads %r; it counts what is on the page." % have["t5_footer_n"])
-    for k in ("t5_foot_none", "t5_foot_declined", "t5_foot_off", "t5_footer_n"):
+    assert have["t5_empty_n"] == "nil", (
+        "a page with three deals on it says %r where an empty one would" % have["t5_empty_n"])
+    for k in ("t5_foot_none", "t5_foot_declined", "t5_foot_off", "t5_foot"):
         assert len(have[k]) <= 118, (
             "%s is %d characters, over the %d-character footer budget: %r"
             % (k, len(have[k]), 118, have[k]))
@@ -21211,8 +20169,7 @@ def check_lua_log():
     5. A SAVE FROM AN OLDER, LONGER LOG OVERFLOWS THE CAP on restore, so the ring buffer grows
        without limit across saves.
 
-    And the one that is not silent: log_lines with an empty log must still return a row, or the
-    panel's first draw indexes nil and takes the script down.
+    And an empty log has no lines: the page says so in a sentence of its own (EX.empty_line).
     """
     lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
     code = NL.join(l for l in lua.splitlines() if not l.lstrip().startswith("--"))
@@ -21292,11 +20249,11 @@ def check_lua_log():
         "log_lines returned %s lines but the built log lists %s rows. Every entry has a row "
         "of its own (the lg pool, EX.LOG_MAX of them), so a full log draws every line - a "
         "line with no row is never drawn." % (have.get("drawn"), have.get("rows_available")))
-    eq("drawn_left", "T%d  Gems" % (log_max + 25),
-       "the row label lost its turn stamp or its subject")
-    eq("empty_rows", "1",
-       "log_lines returned nothing for an empty log - the panel's first draw indexes nil")
-    eq("empty_left", "Nothing yet", "the empty-log placeholder is gone")
+    eq("drawn_left", "Gems", "the row label lost its subject")
+    eq("drawn_turn", "Turn %d/true" % (log_max + 25), "the newest entries lost the heading that says which turn it was")
+    eq("empty_rows", "0", "log_lines invented a line for an empty log")
+    eq("drawn_gold", "Rent: -5 gold. Sold 10 for 12,400 gold.",
+       "gold is saved as \"12400g\" and drawn as \"12,400 gold\"")
 
     eq("saved_on_add", "true",
        "the log is written at turn end rather than on the add, so a crash loses the reasoning "
@@ -21336,43 +20293,26 @@ def check_lua_log():
     eq("commodity_still_display", "true",
        "log_subject sends a COMMODITY through the house accessor")
 
-    # THE ICON, WHICH IS THREE SITES AND NOT ONE. Rows are created one per instrument with that
-    # instrument's icon baked in at build time, and the log writes line i into row i - so the
-    # icon is only ever right if the log repaints it from the LINE, and the trade view is only
-    # right again afterwards if it repaints from the ROW. Placing the cell without both is
-    # worse than not placing it: every log line would draw a confidently wrong picture.
+    # THE ICON BELONGS TO THE LINE, and a log row is a pool row with no icon of its own: the row that drew furs last time
+    # may draw a closure this time, so the picture is written with every line, whatever the line is about.
     log_row = code[code.find("EX.ROW_LAYOUT_LOG = {"):]
     log_row = log_row[:log_row.find(chr(10) + "}")]   # first "}" is the divider ROW, not the table
     assert '"icon"' in log_row, (
         "the log rows place no icon cell, so EX.layout hides it and the view is back to text")
-    # THE DRAWING BRANCH, found by the scan-then-fetch it runs: EX.scroll_n and EX.scroll_rows
-    # open with the same `if` earlier in the file, and EX.ensure_list scans too.
-    draw_at = re.search(r"pcall\(EX\.log_scan\)\s+local lines = EX\.log_lines\(\)", code)
-    assert draw_at, "the log's drawing branch no longer scans and then fetches its lines"
-    log_draw = code[code.rfind("if EX.mode == EX.MODE_LOG then", 0, draw_at.start()):]
-    log_draw = log_draw[:log_draw.find("if EX.mode == EX.MODE_HELP then")]
-    assert "EX.icon(line[3])" in log_draw and "SetImagePath" in log_draw, (
-        "the log branch does not paint the icon from the LINE's key. The row it borrowed was "
-        "built with a different instrument's icon, so every line would draw the wrong picture "
-        "- and confidently, which is worse than drawing none")
-    assert "ic:SetVisible(" in log_draw, (
-        "a log line with no instrument - a market closure - would keep whatever icon the row "
-        "was built with, and that picture reads as a claim about a commodity the line never "
-        "mentions")
-    # ANCHORED ON THE SHARED LOOP'S OWN FIRST LINE. EX.hold_guild() also matches its definition,
-    # and the next mode_instruments loop after that is the log branch's repaint, not the trade's.
-    shared = code[code.find('set_text(row, "row_name", EX.display(res))'):][:2000]
-    assert "EX.icon(res)" in shared and "SetImagePath" in shared, (
-        "nothing repaints a row's own icon on the other views. The log overwrites icons in "
-        "place, so a row it left carrying the furs icon still carries it on the trade view - "
-        "the contamination is invisible until you switch back")
+    draw = re.search(r"function EX\.draw_line_row\(.*?" + NL + "end", code, re.S)
+    assert draw, "EX.draw_line_row is gone"
+    assert re.search(r'picture\(row, "icon", line\[3\] ~= "" and EX\.icon\(line\[3\]\) or ', draw.group(0)), (
+        "a log line no longer paints its icon from its own key, with a picture of its own for a line about no good")
+    # AND THE GOODS' OWN ROWS PAINT THEIRS on every draw, for the same reason.
+    for fn in ("draw_trade_row", "draw_stats_row", "draw_offer_row"):
+        body = re.search(r"function EX\.%s\(.*?" % fn + NL + "end", code, re.S)
+        assert body and 'picture(row, "icon", EX.icon(res))' in body.group(0), "EX.%s no longer paints the icon" % fn
     # A LINE WITH NO INSTRUMENT MUST CARRY NO KEY. Rows are built one per instrument with that
     # instrument's icon baked in, and this view writes line i into row i - so an empty key is
     # what tells the row to HIDE its icon rather than leave a picture that reads as a claim
     # about a commodity the line never mentions.
     eq("no_key_is_empty", "true", "a market-wide line was given an instrument key")
     eq("no_key_line", "true", "log_lines invented a key for a line that has no instrument")
-    eq("empty_line_key", "", "the empty-log placeholder carries a key, so it would draw an icon")
     eq("scan_key", "res_gems", "log_scan records a refusal without the commodity it is about")
 
     eq("scan_quiet", "0", "log_scan wrote a line with nothing wrong")
@@ -21479,6 +20419,14 @@ def check_lua_log():
        "a DIFFERENT house taking over the refusal was not recorded. It is a new fact, and it "
        "is the edge a state-based rewrite loses")
 
+    eq("scan_mp", "0,1,zx1|news|",
+       "in multiplayer the log's own lines must be sent and not written: the log is in the save "
+       "and the page is open on one machine")
+    eq("scan_mp_landed", "1,1", "the op that writes the log's own lines wrote none, or did not redraw")
+    eq("mp_order_redraws", "2",
+       "an order placed or cancelled in multiplayer lands after the click has redrawn the page, "
+       "so the op has to redraw it")
+
     assert "function EX.log_subject" in code, (
         "EX.log_subject is gone - the log is back to naming commodities itself")
     assert "EX.display_name" not in NL.join(
@@ -21487,7 +20435,7 @@ def check_lua_log():
         "site wrapped it in `and ... or res`, so it fails to the raw key rather than erroring")
 
     print("  log: newest-first and capped at %d, deduped within a turn but not across turns, "
-          "one line per row the view actually has and a placeholder when empty, saved on every "
+          "one line per row the view actually has, saved on every "
           "add and round-tripping "
           "text that carries ';' and '|', each line naming its commodity the way every other view "
           "does and carrying the key its icon is painted from, and log_scan records closures, "
@@ -21503,7 +20451,7 @@ def check_price_cell():
     is the only thing on the row that says why. No in-game assertion catches a panel that stays
     quiet.
 
-    Three ways the cell can lie, all silent:
+    Two ways the cell can lie, both silent:
 
     1. IT PRINTS THE RAW HOSTILITY. sell_price clamps at EX.SELL_FLOOR, so past that point the
        raw figure is not what came off the price - the cell would claim a haircut the floor
@@ -21513,9 +20461,7 @@ def check_price_cell():
        charges; a cell that re-derives or rounds is the panel lying about the price, the rule
        check_lua_books guards.
 
-    3. IT OUTGROWS ITS COLUMN. row_price is 74px with a 4px text offset - about 10 characters
-       at the 6.7px/char this suite measures everywhere else. Text clips to its component in
-       silence, so an overrun draws "6318+2..." and only a screenshot would ever show it.
+    That it fits its column is measured on the page (check_views, the e_huge board).
     """
     lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
     code = NL.join(l for l in lua.splitlines() if not l.lstrip().startswith("--"))
@@ -21549,11 +20495,11 @@ def check_price_cell():
 
     # A CALM MARKET DRAWS A BARE NUMBER. A "+0%" on every row in a friendly campaign would
     # make the one row that matters invisible among nineteen that do not.
-    assert have["calm_buy"] == "1007" and have["calm_sell"] == "906", (
+    assert have["calm_buy"] == "1,007" and have["calm_sell"] == "906", (
         "with no hostility the cells read %s / %s - they must be the plain price"
         % (have["calm_buy"], have["calm_sell"]))
 
-    assert have["buy_cell"] == have["buy_num"] + "[[col:red]]+14%[[/col]]", (
+    assert have["buy_cell"] == "{:,}".format(int(have["buy_num"])) + "[[col:red]]+14%[[/col]]", (
         "the Buy cell reads %r. It must be buy_price (%s) and the markup, in that order - the "
         "number first is what a player scanning a column of prices reads"
         % (have["buy_cell"], have["buy_num"]))
@@ -21591,23 +20537,10 @@ def check_price_cell():
         "at EX.HOSTILE_MAX the markup reads %s, not %s"
         % (have["max_pct"], int(round(float(have["hostile_max"]) * 100))))
 
-    # AND IT FITS. row_price's width comes from the Lua layout table; the 6.7px/char is the
-    # figure check_help_lines, check_header_labels and check_footer_bounds all measure with.
-    m = re.search(r'\{ "row_price",\s*\d+,\s*\d+,\s*(\d+) \}', code)
-    assert m, "row_price has no width in EX.ROW_LAYOUT - cannot measure the cell"
-    box, offset, px_per_char = int(m.group(1)), 4, 6.7
-    usable = int((box - offset) / px_per_char)
-    widest = int(have["widest_len"])
-    assert widest <= usable, (
-        "the widest cell this can draw is %s - %d characters, ~%.0fpx - against %dpx of usable "
-        "room in a %dpx column (%d chars). Text clips to its component in silence, so this "
-        "draws a truncated price and only a screenshot would show it."
-        % (have["widest"], widest, widest * px_per_char, box - offset, box, usable))
     print("  price cell: bare number when the guild is calm, price-then-markup when it is not, "
           "buy +%s%% against sell -%s%% off the spread base, the SELL_FLOOR clamp reported as "
-          "%s%% and not the raw %s%%, and the widest cell (%s) is %d of %d chars"
-          % (have["buy_pct"], have["sell_pct"], have["clamped_pct"], have["clamped_raw"],
-             have["widest"], widest, usable))
+          "%s%% and not the raw %s%%"
+          % (have["buy_pct"], have["sell_pct"], have["clamped_pct"], have["clamped_raw"]))
 
 
 def check_init_hardening():
@@ -21833,30 +20766,23 @@ def check_more_resources(t):
         % have["r2_income"])
 
     # SCROLLING. The built list draws every good once, and the chart is still found by name.
-    for view in ("r2_trade", "r2_stats", "r2_offer"):
-        assert have[view] == "%d %d %d" % (rows_all, rows_all, rows_all), (
+    for view, rows in (("r2_trade", rows_all), ("r2_stats", rows_all), ("r2_offer", rows_all - len(LAYER2))):
+        assert have[view] == "%d %d %d" % (rows, rows, rows), (
             "%s: %s, want all %d goods drawn, each once, on a list %d long"
-            % (view, have[view], rows_all, rows_all))
+            % (view, have[view], rows, rows))
     assert have["r2_chart"] == "2 list,chart,orders", (
         "the chart is the second Trade section, after the one goods list (%s)" % have["r2_chart"])
-    assert have["r2_nav"] == "1/1", (
-        "a goods view must not page: the arrows' counter read %s" % have["r2_nav"])
     print("  more resources: %d goods, EX.MR agrees, every row and line present; without it "
           "17 and no scrolling, with it %d joined on a %d-row list drawn whole, median the "
           "vanilla 17's" % (n_mr, n_mr - 1, rows_all))
 
 
 def check_nav_cycle():
-    """The bottom strip: five view tabs on the left, two arrows and a page counter right.
-
-    A tab per view puts every view one click from every other, so the arrows have no cycling
-    left to do: they page the current view and never switch it.
+    """The rail and the sections: a tab a view down the side, and up to three buttons at the head of a page.
 
     WHAT IS MEASURED, by running the shipped file: a tab name maps to exactly one mode and a
-    foreign name to none; every mode has a label; every view is one click from every other;
-    the arrows move the PAGE and never the view, wrap both ways, and are a no-op where there
-    is one page; the counter reads index/count; the slice log_lines returns actually differs
-    per page and clamps when the page runs past the end; and entering a view opens page 1.
+    foreign name to none; every mode has a label; every view is one click from every other; the same for the section
+    buttons, under every combination of the switches that hide a section; and what the orders page has for headers.
     """
     if not os.path.isfile(LUA_EXE):
         print("  (skipped nav run: no lua.exe)")
@@ -21879,7 +20805,7 @@ def check_nav_cycle():
             have[k] = v
 
     n = int(have["modes"])
-    assert n >= 2, "%d views - a tab strip and two arrows make no sense below two" % n
+    assert n == 7, "%d views on the rail, which has seven tabs" % n
 
     # THE TABS.
     assert have["tab_map"] == "true", (
@@ -21897,116 +20823,38 @@ def check_nav_cycle():
         "some view is not reachable in one click from some other view. That is the whole ask: "
         "Houses used to be three presses of an arrow away from Trade")
 
-    # THE PAGE COUNTS. The lists scroll (check_scroll_lists measures them), so every view but
-    # the guide is one page and greys the arrows.
-    counts = dict(x.split("=") for x in have["page_counts"].split(","))
-    for m in ("stats", "offer", "houses", "log"):
-        assert counts.get(m) == "1", (
-            "%s reports %s pages. It scrolls now; an arrow that pages it is a second control "
-            "for one job" % (m, counts.get(m)))
-    # TRADE'S CHART AND LEDGER ARE BUTTONS (tsec_* below), so Trade is one page to the arrows
-    # too.
-    assert counts.get("trade") == "1", (
-        "trade reports %s pages - its chart and ledger are sub-tab buttons now, and an arrow "
-        "that also reaches them is a second control for one job" % counts.get("trade"))
-    assert int(counts["help"]) > 1, "the guide must page - %s" % have["page_counts"]
-
-    # THE ARROWS PAGE AND NEVER SWITCH VIEW.
-    assert have["help_back_wrap"] == "%s,true" % counts["help"], (
-        "the guide's back arrow from page 1 gave %s - it must wrap to the last page and stay "
-        "in the guide" % have["help_back_wrap"])
-    assert have["help_fwd"] == "2", (
-        "the guide's forward arrow from page 1 landed on page %s" % have["help_fwd"])
-    assert have["roundtrip"] == "true", (
-        "one step each way is not a no-op - the two arrows disagree about where they are")
-    assert have["single_page_noop"] == "true", (
-        "an arrow moved something on a ONE-PAGE view. Before 2026-09-07 the arrows cycled "
-        "views; a branch left unconverted takes the player off the view they are reading")
-    assert have["press_prev"] == "-1" and have["press_next"] == "1", (
-        "the arrows are wired backwards: Previous stepped %s and Next %s. Both arrows page "
-        "correctly in SOME direction either way, so nothing else notices - measured by "
-        "mutation 2026-09-07" % (have["press_prev"], have["press_next"]))
-
-    # THE COUNTER, derived from counts and the view order in EX.MODES, not a literal tuple.
-    nav_modes = re.findall(r'"(\w+)"', re.search(
-        r"EX\.MODES = \{(.*?)\}", io.open(LUA_SCRIPT, encoding="utf-8").read()).group(1))
-    want = ",".join("1/" + counts[m] for m in nav_modes)
-    assert have["labels"] == want, (
-        "the counter reads %s, not %s" % (have["labels"], want))
-
-    # ENTERING A VIEW OPENS ITS FIRST PAGE.
-    assert have["help_reset"] == "1", (
-        "the guide reopened on page %s - which may be a page about a system the player has "
-        "since switched off in MCT, and EX.help_page is deliberately never saved"
-        % have["help_reset"])
-
     # THE WIRING NO HARNESS REACHES. The click listener is registered inside EX.init, which
     # needs a live campaign, so these are static assertions on the shipped source - they
     # cannot fail for any reason except those lines being edited.
     lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
     code = NL.join(l for l in lua.splitlines() if not l.lstrip().startswith("--"))
-    assert "EX.nav_click(s)" in code, (
-        "the click listener no longer passes the clicked component's name to EX.nav_click, so "
-        "which arrow the player pressed is decided somewhere nothing can test")
     assert re.search(r"local tab = EX\.tab_mode\(s\)", code), (
-        "the click listener has no tab branch. The five buttons draw, and clicking one does "
+        "the click listener has no tab branch. The seven buttons draw, and clicking one does "
         "nothing at all")
     assert "or EX.tab_mode(s) ~= nil" in code, (
         "the listener's FILTER does not admit tab clicks. CA's filter runs first and returning "
         "false there means the handler is never called - the tabs would be inert with a "
         "perfectly correct handler sitting behind them")
-    step = re.search(r"function EX\.step_page.*?" + chr(10) + "end", code, re.S)
-    assert step, "EX.step_page is gone"
-    step = step.group(0)
-    assert "EX.mode_before_help" not in step and "EX.set_mode" not in step, (
-        "EX.step_page changes the VIEW. The arrows page; the tabs switch. An arrow that "
-        "switches view takes the player off the page they were reading")
-    # ITS REDRAW IS UNSEEN BY THE HARNESS - which necessarily stubs EX.layout and
-    # EX.refresh_panel to no-ops, both reaching core:get_ui_root() - so dropping either call
-    # would leave the counter advancing while the rows stayed frozen on the old page, and
-    # every dynamic assertion above would still pass. Static, on the shipped source.
-    assert "EX.layout()" in step, (
-        "EX.step_page no longer calls EX.layout() - the counter would advance but the row "
-        "positions and labels would not be re-laid out for the new page")
-    assert "EX.refresh_panel()" in step, (
-        "EX.step_page no longer calls EX.refresh_panel() - the counter would advance "
-        "('2/3', '3/3') while the row text stayed frozen on the previous page. The harness "
-        "stubs both calls, so this is invisible there; a player reads it as broken arrows")
-    # THE TABS AND THE ARROWS BOTH SAY WHAT THEY ARE DOING: disabled, not hidden, with a
-    # tooltip, the same standard as the AI-turn gate on the opener button.
-    # AND EVERY TAB IS PLACED IN EVERY VIEW. EX.layout positions a component only if the mode's
-    # layout table names it; one that is not named keeps the placeholder offset the .twui.xml
-    # was generated with and draws in the wrong place, or under another component, on that view
-    # alone - so the strip loses a button on exactly one screen and nothing reports it.
+    # AND EVERY TAB IS PLACED ON EVERY PAGE, by the one table every page's own is added to.
     prefix = re.search(r'EX\.TAB_PREFIX = "([^"]+)"', code)
     assert prefix, "EX.TAB_PREFIX is gone"
     modes_m = re.search(r"EX\.MODES = \{(.*?)\}", code)
     tabs = [prefix.group(1) + x for x in re.findall(r'"(\w+)"', modes_m.group(1))]
-    tables = re.findall(r"EX\.PANEL_LAYOUT\w* = \{(.*?)" + chr(10) + r"\}", code, re.S)
-    assert len(tables) >= 6, (
-        "found %d panel layout tables, expected one per view plus the guide" % len(tables))
-    for i, tbl in enumerate(tables):
-        for tab in tabs:
-            assert '"%s"' % tab in tbl, (
-                "panel layout table %d places no %s. EX.layout only positions what its table "
-                "names, so that tab keeps its placeholder offset on this view alone" % (i, tab))
-
-    assert re.search(r"EX\.set_off\(tab, here or locked ~= nil\)", code), (
-        "the tab strip no longer greys BOTH the current view and a view this race cannot "
-        "reach. `here` alone loses the gate; `locked` alone stops the strip saying where you "
-        "are, and leaves the one button guaranteed to do nothing live.")
-    assert re.search(r"set_tip\(tab, locked" + NL, code), (
+    shell = re.search(r"EX\.PANEL_LAYOUT_SHELL = \{(.*?)" + chr(10) + r"\}", code, re.S)
+    assert shell and "EX.PANEL_LAYOUT_SHELL" in re.search(
+        r"function EX\.panel_layout\(\).*?" + chr(10) + "end", code, re.S).group(0), (
+        "EX.panel_layout no longer starts from the shell every page carries")
+    for tab in tabs:
+        assert '"%s"' % tab in shell.group(1), (
+            "the shell places no %s. EX.layout only positions what the layout names, so that tab is hidden on every "
+            "page" % tab)
+    # A TAB THIS RACE CANNOT REACH IS GREYED AND SAYS WHY; the one that is open is marked by its lit strip instead,
+    # so it stays readable.
+    assert re.search(r"EX\.set_off\(tab, locked ~= nil\)", code), "a locked tab is no longer greyed"
+    assert re.search(r"set_tip\(tab, locked or ", code), (
         "a locked tab does not get its reason as a tooltip - the file's own standard is "
         "disabled AND explained, and it is the only thing distinguishing a gated control "
         "from a broken one")
-    # THE ARROWS AND THE COUNTER SHOW ON THE GUIDE ONLY: every other view scrolls
-    # or has section buttons, and a control that does nothing when clicked is what
-    # EX.gate_button and the refused Buy button both exist not to be.
-    assert re.search(r"local paging = \(EX\.mode == EX\.MODE_HELP\)", code) and \
-        re.search(r"\{ EX\.MODE_PREV, EX\.MODE_BTN, EX\.NAV_PAGE \}", code) and \
-        "a:SetVisible(paging)" in code, (
-        "the arrows and the page counter are no longer hidden off the guide - they would sit "
-        "live on views that scroll, doing nothing")
     # THE SUB-TABS' WIRING, the same three halves as the tabs': the filter admits them, the
     # dispatch routes them, and the click redraws. Each is invisible to the harness.
     assert "or EX.sub_slot(s) ~= nil" in code, (
@@ -22018,19 +20866,18 @@ def check_nav_cycle():
     assert "EX.layout()" in sub.group(0) and "EX.refresh_panel()" in sub.group(0), (
         "EX.sub_click no longer redraws: the view would change under a panel still drawing the "
         "last section's rows")
-    rp = re.search(r"function EX\.refresh_panel\(\).*?" + chr(10) + "end", code, re.S)
-    assert rp and "EX.draw_sections(panel)" in rp.group(0), (
-        "EX.refresh_panel no longer draws the sub-tabs. The harnesses stub it, so only this sees "
-        "three blank buttons in the title bar")
-    # AND EVERY SLOT IS PLACED WHERE A VIEW HAS SECTIONS. The bonds page borrows the Deals
-    # layout, so the Deals table carries all three slots even though Deals itself uses two.
+    rp = re.search(r"function EX\.refresh_held\(\).*?" + chr(10) + "end", code, re.S)
+    assert rp and "EX.draw_sections(panel)" in rp.group(0) and "EX.draw_rail(panel)" in rp.group(0), (
+        "EX.refresh_held no longer draws the rail or the sub-tabs. This file's harness stubs it")
+    # AND EVERY SLOT IS PLACED WHERE A VIEW HAS SECTIONS. Deals has two.
     sp = re.search(r'EX\.SUB_PREFIX = "([^"]+)"', code)
     sn = re.search(r"EX\.SUB_SLOTS = (\d+)", code)
     assert sp and sn, "EX.SUB_PREFIX or EX.SUB_SLOTS is gone"
-    for tname in ("EX.PANEL_LAYOUT_HOUSES", "EX.PANEL_LAYOUT_DEALS"):
+    for tname in ("EX.PANEL_LAYOUT", "EX.PANEL_LAYOUT_CHART", "EX.PANEL_LAYOUT_ORDERS", "EX.PANEL_LAYOUT_HOUSES",
+                  "EX.PANEL_LAYOUT_INDEX", "EX.PANEL_LAYOUT_BONDS", "EX.PANEL_LAYOUT_DEALS"):
         body = re.search(re.escape(tname) + r" = \{(.*?)" + chr(10) + r"\}", code, re.S)
         assert body, tname + " is gone"
-        for i in range(1, int(sn.group(1)) + 1):
+        for i in range(1, 3 if tname.endswith("_DEALS") else int(sn.group(1)) + 1):
             assert '"%s%d"' % (sp.group(1), i) in body.group(1), (
                 "%s places no sub-tab slot %d - it keeps its placeholder offset on that view"
                 % (tname, i))
@@ -22046,26 +20893,23 @@ def check_nav_cycle():
         "EX.sub_slot claimed a component that is not a slot (%s) - it is the listener's filter, "
         "so that is a click anywhere in the game read as a sub-tab" % have["sub_foreign"])
     assert have["sub_houses"] == "houses=Houses,index=Funds,bonds=Bonds", have["sub_houses"]
-    assert have["sub_to_index"] == "index,1/1,nil", (
-        "the Index sub-tab from list page 2 gave %s: want the index view, a one-page counter, "
+    assert have["sub_to_index"] == "index,nil", (
+        "the Funds button from the sorted house list gave %s: want the funds view "
         "and the list's sort dropped - a sort is per view" % have["sub_to_index"])
-    assert have["sub_index_arrows"] == "index,1/1", (
-        "an arrow moved the player off the index page (%s). A section has its own pages; the "
-        "sub-tabs change section" % have["sub_index_arrows"])
-    assert have["sub_to_bonds"] == "bonds,1/1", have["sub_to_bonds"]
-    assert have["sub_to_list"] == "houses,1/1", (
-        "the Houses sub-tab gave %s, want the list, which scrolls" % have["sub_to_list"])
-    assert have["sub_here"] == "houses,1/1", (
-        "a click on the section already on screen gave %s. Its button is greyed; a click that "
-        "still arrives must leave the player on the list" % have["sub_here"])
+    assert have["sub_to_bonds"] == "bonds", have["sub_to_bonds"]
+    assert have["sub_to_list"] == "houses", (
+        "the Houses button gave %s, want the list" % have["sub_to_list"])
+    assert have["sub_here"] == "houses,hdr_price", (
+        "a click on the section already on screen gave %s. It must leave the player on the list with their sort"
+        % have["sub_here"])
     assert have["sub_bonds_locked"] == "houses,true,false", (
         "with bonds switched off and none held, the Bonds sub-tab gave %s: it must be locked, "
         "say why, and not be entered; the index is never locked" % have["sub_bonds_locked"])
     assert have["sub_bonds_open"] == "false", (
         "a bond still open locked the Bonds sub-tab. A position that pays gold must never be "
         "out of reach, the contracts rule")
-    assert have["sub_deals"] == "deals=Deals,contracts=Contracts,1/1", have["sub_deals"]
-    assert have["sub_to_contracts"] == "contracts,1/1", have["sub_to_contracts"]
+    assert have["sub_deals"] == "deals=Deals,contracts=Contracts", have["sub_deals"]
+    assert have["sub_to_contracts"] == "contracts", have["sub_to_contracts"]
     assert have["sub_deals_slot3"] == "contracts", (
         "the Deals tab has two sections, and the third slot moved the player to %s"
         % have["sub_deals_slot3"])
@@ -22073,21 +20917,16 @@ def check_nav_cycle():
     assert have["sub_contracts_locked"] == "deals,true", have["sub_contracts_locked"]
     # TRADE'S SECTIONS, as buttons rather than pages: every switch combination, by name.
     assert have["tsec_both"] == "list,chart,orders", have["tsec_both"]
-    assert have["tsec_nodeep"] == "list,list,orders", (
-        "with the chart off, its button must be locked and change nothing: %s"
-        % have["tsec_nodeep"])
-    assert have["tsec_noord"] == "list,chart,list", have["tsec_noord"]
+    # THE CHART PAGE STAYS WHILE ORDERS ARE ON: the ticket is there and nowhere else.
+    assert have["tsec_nodeep"] == "list,chart,orders", have["tsec_nodeep"]
+    assert have["tsec_noord"] == "list,chart,list", (
+        "with orders off, the Orders button must be locked and change nothing: %s" % have["tsec_noord"])
     assert have["tsec_neither"] == "list,list,list", have["tsec_neither"]
-    assert have["tsec_name"] == "chart,orders", (
-        "a click on a good's name must light the Chart button, or Orders with the chart "
-        "off: %s" % have["tsec_name"])
-    assert set(have["arrows_pages"].split(",")) == {"1"}, (
-        "only the guide pages now - every tab view must report one page: %s"
-        % have["arrows_pages"])
-    assert have["arrows_trade_noop"] == "1", "an arrow still pages Trade"
-    assert have["h_index_shrunk"] == "1/1,true", (
-        "the list shrank to one page under a player on the index page and the view gave %s. "
-        "They must stay on the index, and it is one page" % have["h_index_shrunk"])
+    assert have["tsec_name"] == "chart,chart,none", (
+        "a click on a good's name must open its chart while there is a page for it, and do nothing with both "
+        "switches off: %s" % have["tsec_name"])
+    assert have["h_index_shrunk"] == "true", (
+        "the list shrank under a player on the funds page, who was moved off it")
     assert have["h_index_reset"] == "false", (
         "re-entering the Houses view reopened the index page. Every view opens on its first "
         "page")
@@ -22098,33 +20937,26 @@ def check_nav_cycle():
     assert have["t_rows_back"] != "0", (
         "the trade LIST now draws no rows either - the chart branch is not scoped to page 2")
 
-    assert have["h_summary_hidden"] == "false", (
-        "the guild footer still appends 'N more not shown'. With paging the counter answers "
-        "that, and two different answers to one question on one screen is worse than either "
-        "answer on its own.")
-
     # THE TRADE PAGE LIST, under all four combinations of the two switches. With two optional
     # pages a literal index 2 or 3 gets two of the four wrong; see EX.trade_pages.
     assert have["pages_both"] == "list,chart,orders", (
         "both switches on gives %r" % have["pages_both"])
-    assert have["pages_nodeep"] == "list,orders", (
-        "with the chart off the pages are %r - the orders page must move up to 2, not leave "
-        "a hole at 2 and sit unreachable at 3" % have["pages_nodeep"])
+    assert have["pages_nodeep"] == "list,chart,orders", (
+        "with the chart off and orders on the pages are %r - the order ticket is on the chart page, so the page stays"
+        % have["pages_nodeep"])
     assert have["pages_noord"] == "list,chart", (
         "with orders off the pages are %r" % have["pages_noord"])
     assert have["pages_neither"] == "list", (
-        "with both off the pages are %r - the arrows must grey at one page"
-        % have["pages_neither"])
+        "with both off the pages are %r" % have["pages_neither"])
 
     # PLACEMENT, NOT JUST THE PAGE COUNT. A count of pages says nothing about whether the
     # player can reach the control that creates an order.
     assert have["place_both"] == "ok,chart", (
         "with both switches on, placing answers %r - the ticket belongs on the chart page "
         "there and placement must work" % have["place_both"])
-    assert have["place_nodeep"] == "ok,orders", (
-        "with deep_history off, placing answers %r. There is no chart page, so the LEDGER "
-        "page has to carry the ticket - otherwise the feature is on, its page is on screen, "
-        "and there is no way to create an order at all" % have["place_nodeep"])
+    assert have["place_nodeep"] == "ok,chart", (
+        "with deep_history off, placing answers %r. Without a page that carries the ticket the feature is on, its "
+        "list is on screen, and there is no way to create an order at all" % have["place_nodeep"])
     assert have["place_noord"] == "refused,chart", (
         "with the orders switch OFF, placing answers %r. The chart page still exists and "
         "still places the ticket, so unless the MODEL refuses here a player can go on "
@@ -22150,7 +20982,7 @@ def check_nav_cycle():
     assert have["view3"] == "orders", (
         "EX.view() answers %r on the ledger page. Every per-view table keys off it, so the "
         "ledger inherits the Trade view's four otherwise" % have["view3"])
-    assert have["hdr3_price"] == "Now" and have["hdr3_trend"] == "Standing order", (
+    assert have["hdr3_price"] == "Price now" and have["hdr3_trend"] == "nil", (
         "the ledger's columns are headed %r / %r. They are the Trade view's, over an order "
         "sentence and a price on rows that are half sells"
         % (have["hdr3_price"], have["hdr3_trend"]))
@@ -22169,52 +21001,29 @@ def check_nav_cycle():
         "the trade LIST lost its own header (%r) or its sorter (%s) - the ledger's entry has "
         "been routed over the top of it" % (have["hdr1_price"], have["sort1"]))
 
-    # THE PAGE COUNTER.
+    # THE SWITCH THROWN UNDER THE PLAYER.
     assert have["idx_clamped"] == "chart", (
         "with the player on the ledger and the orders switch thrown off, the lit section is "
         "%r. EX.trade_kind clamps to the chart, and the button that lights must be the page "
         "on screen" % have["idx_clamped"])
-    assert have["nav_clamped"] == "1/1", (
-        "the nav label reads %r on Trade - it pages the guide only now" % have["nav_clamped"])
 
     assert have["kind1"] == "list" and have["kind2"] == "chart" and have["kind3"] == "orders"
     assert have["onchart2"] == "true" and have["onorders3"] == "true"
-    assert have["nodeep_kind2"] == "orders", (
-        "with the chart off, page 2 is %r" % have["nodeep_kind2"])
-    assert have["nodeep_onchart"] == "false", (
-        "EX.on_chart is true on a page that is not the chart. It gates both the layout and "
-        "the row list, so this draws the chart's cells over the orders ledger")
-    assert have["nodeep_onorders"] == "true"
-    assert re.search(r'EX\.HELP_FOOT\d = "[^"]*[Hh]elp[^"]*"', lua), (
-        "no guide footer names the way out. 'Either arrow leaves the guide' was how a player "
-        "escaped by accident; taking it away without saying so in text leaves a screen you "
-        "can enter and not obviously leave.")
+    assert (have["nodeep_kind2"], have["nodeep_onchart"], have["nodeep_onorders"]) == ("chart", "true", "false"), (
+        "with the chart off and orders on, page 2 is %r" % have["nodeep_kind2"])
     assert have["clamped"] == "list", (
         "a trade_page past the end of the list returned %r instead of clamping. The switch "
         "can be moved while the player is standing on the page it removes" % have["clamped"])
 
     # THE ROW-NAME CLICK'S CHART JUMP. EX.chart_page_index is a lookup, not a literal
-    # EX.trade_page = 2. With both switches on the chart is page 2 either way, so only the
-    # switched-off case tells them apart: with no chart page the click must leave
-    # EX.trade_page alone.
-    assert have["chart_idx_both"] == "2", (
-        "with both switches on, the chart jump answers %r, not page 2" % have["chart_idx_both"])
-    assert have["chart_idx_nodeep"] == "nil", (
-        "the chart jump answered %r with deep_history off and no chart page to land on - it "
-        "must do nothing rather than jump to whatever page 2 happens to be. A literal "
-        "EX.trade_page = 2 restored at the click site passes every other check in this suite"
-        % have["chart_idx_nodeep"])
-    assert have["chart_idx_noord"] == "2", (
-        "with orders off, the chart jump answers %r, not page 2" % have["chart_idx_noord"])
+    # EX.trade_page = 2, and with no chart page the click must leave EX.trade_page alone.
+    assert (have["chart_idx_both"], have["chart_idx_nodeep"], have["chart_idx_noord"], have["chart_idx_neither"]) == (
+        "2", "2", "2", "nil"), (
+        "the chart jump answers %s/%s/%s/%s with both on, the history off, orders off and both off"
+        % (have["chart_idx_both"], have["chart_idx_nodeep"], have["chart_idx_noord"], have["chart_idx_neither"]))
 
-    # DERIVED, NOT RESTATED: a literal list of which views are single-page goes stale exactly
-    # as fast as a page count does.
-    fixed_desc = ", ".join("%s %s" % (m, counts[m]) for m in
-                           ("trade", "stats", "offer", "houses"))
-    print("  view nav: %d tabs, each view one click from every other and the current one "
-          "greyed, arrows page instead of cycling (%s, log %s, guide %s pages), both wrap "
-          "and point the right way, and every view opens on its first page"
-          % (n, fixed_desc, counts["log"], counts["help"]))
+    print("  view nav: %d tabs, each view one click from every other, and the sections under every combination of "
+          "their switches" % n)
 
 
 def check_scroll_lists():
@@ -22244,8 +21053,8 @@ def check_scroll_lists():
     have.update(l.strip().partition(" ")[::2] for l in got.splitlines() if l.strip())
 
     for m in ("trade", "stats", "offer"):
-        n, sn, sc = have["s_%s_n" % m].split(",")
-        assert n == sn and int(n) > 20 and sc == "true", (m, have["s_%s_n" % m])
+        n, sn = have["s_%s_n" % m].split(",")
+        assert n == sn and int(n) > 20, (m, have["s_%s_n" % m])
         got_, want = have["s_%s_all" % m].split("|")
         assert got_ == want, (
             "%s with its list built must hand back EVERY good, in the list's order - the "
@@ -22259,8 +21068,8 @@ def check_scroll_lists():
         % have["s_houses_all"])
     got_, want = have["s_houses_top"].split("|")
     assert got_ == want, "the unbuilt house list draws the top 20: %s" % have["s_houses_top"]
-    assert have["s_index_scrolls"] == "false", "the Funds page must not scroll"
-    assert have["s_log"] == "45,45,lg1,lg45,45,true,true", (
+    # EACH TURN HAS ITS HEADING, and the rows under it are the pool's in order.
+    assert have["s_log"] == "45,45,lg1,lg45,45,true,45", (
         "the built log must list one row of its own pool per entry, newest first, with a line "
         "for each: %s" % have["s_log"])
     assert have["s_log_top"] == "20", "the unbuilt log draws 20 rows: %s" % have["s_log_top"]
@@ -22268,34 +21077,33 @@ def check_scroll_lists():
     assert cnt == n == cap, (
         "a log longer than EX.LOG_MAX must list no more rows than the pool holds, and its "
         "scroll list must be as long as what it lists: %s" % have["s_log_cap"])
-    assert have["s_log_empty"] == "1,lg1,Nothing yet,0", (
-        "an empty log draws its placeholder on one row and has nothing to scroll: %s"
+    assert have["s_log_empty"].startswith("0,0,") and len(have["s_log_empty"]) > 20, (
+        "an empty log has no rows and a sentence of its own in their place: %s"
         % have["s_log_empty"])
     assert have["s_short"] == "lg7", (
         "EX.short must leave the log pool's keys alone - the row is named by it: %s"
         % have["s_short"])
-    assert have["s_pages"] == "1,1,1,1", (
-        "Stats, Offerings, Houses and the Log no longer page: %s" % have["s_pages"])
     # PART 2: THE UI CALLS, against stub components.
-    assert have["u_build"] == "true,56,56,true,%d,200,200" % (20 * 28), (
+    room = int(have["u_room"])
+    assert have["u_build"] == "true,56,56,true,%d,200,200" % room and 450 < room < 560, (
         "the built list: holder in clip at list_box's top, one empty row per good, slider "
-        "shown, a window MAX_ROWS rows tall: %s" % have["u_build"])
-    # THE SLIDER, in the gutter and in one piece. The harness's list is at (100, 200), 880 wide
-    # and 560 tall. Measured against the panel, not restated: the parts must clear the row
-    # hairline (ends 6px short of the row edge) and the panel's border line (16px past it), the
+        "shown, a window as tall as the page leaves it (%d): %s" % (room, have["u_build"]))
+    # THE SLIDER, beside the rows and in one piece. The harness's list is at (100, 200), 870 wide.
+    # Measured against the panel, not restated: the parts must clear the rows and the page's right edge, the
     # track must run between the two caps, and every end part must sit on the handle's column.
     import gen_guilds_ui as GGU
     S = GGU.CA_SLIDER
     v = [int(t) for t in have["u_slider"].split(",")]
     sx, ty, sw, th = v[:4]
     ftx, fty, fbx, fby, tx_, tyy, bx, byy = v[4:]
-    edge, top, bottom = 100 + 880, 200, 200 + 20 * 28
+    import gen_exchange_ui as U
+    edge, top, bottom = 100 + U.ROW_W, 200, 200 + room
     assert (sw, ty, ty + th) == (S["w"], top + S["cap"], bottom - S["cap"]), (
         "the track must be the handle's width and run between the two 24px caps: %s"
         % have["u_slider"])
-    assert min(sx, ftx, fbx) >= edge - 6 + 1 and max(sx + sw, ftx + 20, fbx + 19) <= edge + 16, (
-        "the slider must sit in the right-hand gutter, clear of the rows' hairline and the "
-        "panel's border line: %s" % have["u_slider"])
+    # 242 + 870 is the rows' end on the panel, and the page's rules end at 1130.
+    assert min(sx, ftx, fbx) >= edge and max(sx + sw, ftx + 20, fbx + 19) <= edge + (U.PANEL_W - 6 - U.PAGE_X - U.ROW_W), (
+        "the slider must stand between the rows and the panel's border: %s" % have["u_slider"])
     assert (ftx - sx, fbx - sx, tx_ - sx, bx - sx) == (S["frame_top"][0], S["frame_bottom"][0],
                                                         S["top"][0], S["bottom"][0]), (
         "an end part is off the handle's column: %s" % have["u_slider"])
@@ -22325,14 +21133,18 @@ def check_scroll_lists():
         % have["u_drop"])
     assert have["u_rebuild"] == "true,true", (
         "coming back to the list must start at the top: %s" % have["u_rebuild"])
-    assert have["u_short"].startswith("false,"), (
-        "a list that fits must show no scroll bar: %s" % have["u_short"])
-    assert have["u_log"] == "45,%d" % (20 * 28), (
-        "the log's list: one empty row per entry under a MAX_ROWS window: %s" % have["u_log"])
-    assert have["u_log_grow"] == "0,48,48", (
-        "the log grew on the scan EX.refresh_panel runs after the list was sized, and the next "
-        "layout rebuilt it at the top, throwing the player's first scroll away: %s"
-        % have["u_log_grow"])
+    assert have["u_short"] == "true,true,12", (
+        "a list that fits must be dropped and hand its rows back: %s" % have["u_short"])
+    assert have["u_log"] == "90", (
+        "the log's list: an empty row for each of 45 entries and their 45 turns: %s" % have["u_log"])
+    # THE HEIGHTS AGREE: each empty row is as tall as what stands beside it, so the rows and the bar end together.
+    assert have["u_stack"] == "true", "list_box's empty rows and the drawn rows do not stack to the same height"
+    # THE LOG IS SCANNED BEFORE ITS LIST IS SIZED: the first scan of a session can add entries, and a list sized before
+    # it would be built again, at the top, on the next refresh.
+    src = io.open(LUA_SCRIPT, encoding="utf-8").read()
+    lay = src.split("function EX.layout_held(", 1)[1].split(NL + "end", 1)[0]
+    assert 0 < lay.find("pcall(EX.log_scan)") < lay.find("EX.ensure_list(panel)"), (
+        "EX.layout_held sizes the log's list before it scans for new entries")
     assert have["u_poll_cheap"] == "0", (
         "a poll tick sorted every house %s time(s) - every frame while the Houses list is open"
         % have["u_poll_cheap"])
@@ -22352,7 +21164,7 @@ def check_scroll_lists():
         "EX.build_panel must make one log row per EX.LOG_MAX entry: %s" % have["p_pool"])
     w, b = have["p_memo"].split("|")
     w1, w2, w3 = w.split(",")
-    assert int(w1) > 0 and w2 == "0" and w3 == w1, (
+    assert int(w1) == 10 and w2 == "0" and w3 == w1, (
         "a cell's text must be written once and skipped while it is unchanged (%s then %s), "
         "and written again on a rebuilt panel's new components (%s) - or the rebuild draws "
         "blank rows" % (w1, w2, w3))
@@ -22365,22 +21177,10 @@ def check_scroll_lists():
 
     assert run.returncode == 0, "the scroll harness died: %s" % run.stderr[-600:]
 
-    # THE SCROLL BAR SITS INSIDE THE ROW'S LAST 16px: no scrolling view may draw a cell there.
-    # Widths the layout tables leave out are the row file's own (gen_exchange_ui.build_row):
-    # the two buttons are 100 wide; the divider is a hairline the bar may cover.
-    lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    for tbl in ("ROW_LAYOUT", "ROW_LAYOUT_STATS", "ROW_LAYOUT_OFFER", "ROW_LAYOUT_HOUSES",
-                "ROW_LAYOUT_LOG"):
-        body = re.search(r"^EX\.%s = \{(.*?)^\}" % tbl, lua, re.S | re.M).group(1)
-        for name, x, w in re.findall(r'\{\s*"(\w+)",\s*(-?\d+),\s*-?\d+(?:,\s*(\d+))?', body):
-            right = int(x) + (100 if name in ("btn_buy", "btn_sell") else int(w or 0))
-            assert right <= 880 - 16 - 2, (
-                "%s.%s ends at %d, under the scroll bar (864-880)" % (tbl, name, right))
     print("  scroll lists: 3 goods views, houses and log hand back every item while built; "
           "the rows follow the list by the pixel with no redraw, the list rebuilds at the top, "
           "hands its rows back before any Destroy, keeps the rows drawing when Adopt is "
-          "refused either way, unchanged text and sparklines are not rewritten, and no cell "
-          "sits under its bar")
+          "refused either way, and unchanged text and sparklines are not rewritten")
 
 
 def settle_src(src):
@@ -22422,20 +21222,16 @@ def check_house_discovery():
     lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
     code = NL.join(l for l in lua.splitlines() if not l.lstrip().startswith("--"))
 
-    m = re.search(r"function EX\.refresh_panel\(.*?\nend", code, re.S)
-    assert m, "EX.refresh_panel is gone"
+    m = re.search(r"function EX\.draw_house_row\(.*?\nend", code, re.S)
+    assert m, "EX.draw_house_row is gone"
     seg = m.group(0)
-    i = seg.find('set_text(row, "row_supply", "gone")')
-    assert i > 0, "the delisted row branch no longer writes a 'gone' seat"
-    assert 'set_text(row, "row_trend", "-")' in seg[i:i + 400], (
-        "the delisted branch does not blank row_trend, so a dead house keeps the trend marker "
-        "the generic cell wrote - a red 'Lo' sitting next to a price of '-'")
-    block = seg[i:seg.find("elseif orders then", i)]
-    k = block.find('set_text(row, "row_trend", EX.trend_arrow(res))')
-    e = block.find("else", block.find('set_text(row, "row_trend", "-")'))
-    assert 0 < e < k and re.search(r"\n\s*end\b", block[k:]), (
-        "the trend arrow is written after the delisted branch closes, so it overwrites the "
-        "'-' on a dead house's row with the floor's red 'Lo'")
+    i = seg.find('set_text(row, "row_supply", EX.dim("Gone"))')
+    assert i > 0, "the delisted row branch no longer writes a 'Gone' capital"
+    flat, out = seg.find("EX.draw_trend(row, EX.TREND_FLAT)", i), seg.find("return", i)
+    live = seg.find("EX.draw_trend(row, EX.trend_arrow(res))")
+    assert i < flat < out < live, (
+        "a house that is gone no longer keeps a flat trend and leaves before the live one is drawn, so its row carries "
+        "the floor's red 'Lo' beside a price of '-'")
 
     if not os.path.isfile(LUA_EXE):
         print("  (skipped discovery run: no lua.exe)")
@@ -22612,237 +21408,28 @@ def check_house_flag_icon():
         "EX.icon no longer routes a house to EX.house_icon, so every house row falls back to "
         "the gold bar from the twui - silently, because nil is a legal return here")
 
-    m = re.search(r"function EX\.house_icon\(.*?\nend", code, re.S)
-    assert m, "EX.house_icon is gone"
+    assert "function EX.house_icon(house) return EX.flag(house, 24) end" in code, "EX.house_icon no longer draws the flag"
+    m = re.search(r"function EX\.flag\(.*?\nend", code, re.S)
+    assert m, "EX.flag is gone"
     body = m.group(0)
-    assert "flag_path" in body, "EX.house_icon no longer asks the faction for its flag path"
+    assert "flag_path" in body, "EX.flag no longer asks the faction for its flag path"
     assert 'string.gsub(p, "\\\\", "/")' in body, (
-        "EX.house_icon no longer normalises backslashes to forward slashes. CA's own CHD "
+        "EX.flag no longer normalises backslashes to forward slashes. CA's own CHD "
         "factions return their flags_path with backslashes and SetImagePath wants '/', so "
         "dropping this blanks the VANILLA houses while the modded ones keep working")
-    assert "return nil" in body, (
-        "EX.house_icon has no nil path. A dead or flagless faction must fall back to the gold "
-        "bar - a WRONG imagepath draws a blank square and logs nothing, which is worse than "
-        "the generic icon it replaced")
-
-    want = re.search(r'"/?([a-z0-9_]+)\.png"', body)
-    assert want, "EX.house_icon names no .png file"
-    want = want.group(1)
-
-    xml = io.open(os.path.join(ROOT, "Modding Files", "pack", "ui", "campaign ui",
-                               "derpy_chd_exchange_row.twui.xml"), encoding="utf-8").read()
-    # anchored on id="icon", the same way check_header_labels anchors on id="rows_holder"
-    # rather than a tag name - the tag appears in <hierarchy> as well as <components>
-    i = xml.find('id="icon"')
-    assert i > 0, 'no id="icon" in the row twui.xml'
-    dim = re.search(r'width="(\d+)"\s*\n\s*height="(\d+)"', xml[i:i + 2000])
-    assert dim, "the icon cell in the row twui.xml has no width/height"
-    w, h = int(dim.group(1)), int(dim.group(2))
-    assert w == h, "the icon cell is %dx%d - a flag is square, so this needs a new rule" % (w, h)
-    assert want == "mon_%d" % w, (
-        "EX.house_icon asks for %s.png but the icon cell is %dpx. CA ships mon_24, mon_64 and "
-        "mon_256 for every faction; name the one that matches or the flag draws scaled."
-        % (want, w))
-    print("  house flags: %s.png into a %dx%d cell, separators normalised" % (want, w, h))
-
-
-def check_house_row_display():
-    """The Houses view's per-row TEXT, and the delisted-row branch.
-
-    What check_lua_houses() cannot see, because it lives in EX.refresh_panel's row loop (UI
-    text assembly, not EX.* math):
-
-    1. THE THREE-STATE SEAT. check_lua_houses proves EX.holds_capital itself returns three
-       states (seat_horde == "nil") - but nothing proves the DISPLAY reads all three.
-       `seat and "held" or "LOST"` is valid Lua, parses, runs, and reads a horde (seat == nil,
-       which is falsy exactly like false) as LOST forever - collapsing the third state into
-       the second with no error anywhere.
-    2. THE DELISTED ROW. A dead house's Buy/Sell buttons must read "Delisted" and go inert.
-    3. WHICH ROWS EACH VIEW DRAWS AT ALL. A view iterating EX.instruments() feeds commodities
-       through the houses branch (a raw key for a name, a blank icon, Seat reading "horde"
-       because cm:get_faction("res_animals") is false) and pushes the houses themselves past
-       what rows_holder can draw. The Offerings view fails the same way, mirrored.
-
-    Static regex on the shipped Lua, in the style of check_ai_turn_gate() - building a UI mock
-    big enough to actually run EX.refresh_panel would be a second harness for one function.
-    """
-    lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
-
-    # THE PER-MODE LIST, AND EVERY PLACE THAT HAS TO USE IT. Three call sites: EX.layout, which
-    # positions and shows the rows; EX.refresh_panel's row loop, which writes their text; and
-    # EX.apply_tips, which makes cells interactive. One of them left on EX.instruments() is one
-    # of the three faults back.
-    code = NL.join(l for l in lua.splitlines() if not l.lstrip().startswith("--"))
-    assert re.search(r"function EX\.mode_instruments\(\)", code), (
-        "EX.mode_instruments is gone - every view is back to drawing every instrument")
-    #
-    # COUNTING mode_instruments() CALLS IS NOT ENOUGH: EX.refresh_panel also calls it for the
-    # guide's loop and the Houses footer's hidden-row count, so the count survives a row loop
-    # put back on EX.instruments(). What has to be asserted is the ABSENCE: no row-drawing
-    # loop may iterate the full list.
-    m = re.search(r"function EX\.refresh_panel\(.*?\n(?:end|local function)", code, re.S)
-    assert m, "EX.refresh_panel is gone"
-    assert "ipairs(EX.instruments())" not in m.group(0), (
-        "EX.refresh_panel iterates EX.instruments() rather than EX.mode_instruments(). Houses "
-        "and commodities are different instrument classes drawn through different branches; "
-        "mixing them feeds a commodity key to the houses branch (row_name a raw key, Seat "
-        "'horde' because cm:get_faction on a commodity answers false) and pushes the houses "
-        "themselves past the panel's last row.")
-    # EX.layout AND EX.apply_tips are the two exceptions, and both for the same reason: what
-    # they write is per row and PERSISTS, so a row this view does not draw has to be actively
-    # unwritten rather than skipped. layout would otherwise leave it at the last view's
-    # coordinates, drawing over the new one; apply_tips would leave it holding the last view's
-    # tooltip. Both take the same shape - a draw set from mode_instruments(), then a walk of
-    # the full list - so both are asserted the same way.
-    #
-    # AND FOR EX.layout, THE LIST IS THE ORDER TOO, not only the membership. Placing row i at
-    # slot i of EX.instruments() draws every view in canonical order, so column sorting would
-    # change the header colour and nothing else. The placement loop follows the list; the hide
-    # pass reaches every row, or a row this view drops keeps the last view's coordinates.
-    # THE BUY AND SELL BUTTONS SAY WHAT THE CLICK MOVES. EX.trade moves EX.amount LOTS, so a
-    # button still reading "Buy 10" while the amount is x5 understates what pressing it does
-    # by a factor of five - and the row is the one place on the panel where the unit count is
-    # unambiguous, because it is one instrument with one lot size. (The header button can only
-    # ever say "x5": page 1 carries commodities at a lot of 10 beside Layer 2 pools at 100.)
-    #
-    # Static, for the same reason the rest of this function is: the text is assembled inside
-    # EX.refresh_panel, which needs a live panel, and a harness big enough to run it would be
-    # a second harness for one function.
-    rp = re.search(r"function EX\.refresh_panel\(.*?\n(?:end|local function)", code, re.S)
-    assert rp, "EX.refresh_panel is gone"
-    labels = re.findall(r'set_text\(row, "btn_(?:buy|sell)", [^)]*?"(?:Buy|Sell) " \.\. (\w+)',
-                        rp.group(0))
-    assert len(labels) == 4, (
-        "found %d row Buy/Sell size labels in EX.refresh_panel, expected 4 (a commodity pair "
-        "and a house pair)" % len(labels))
-    for var in set(labels):
-        assign = re.search(r"local %s = ([^\n]+)" % var, rp.group(0))
-        assert assign and "EX.amount" in assign.group(1), (
-            "the row Buy/Sell labels are built from `%s`, assigned as %r, which does not read "
-            "EX.amount. At an amount of x5 the button reads one fifth of what clicking it "
-            "actually buys" % (var, assign.group(1) if assign else None))
-
-    lay = re.search(r"function EX\.layout_held\(.*?\n(?:end|local function)", code, re.S)
-    assert lay, "EX.layout is gone"
-    body = lay.group(0)
-    assert re.search(r"local list = EX\.mode_instruments\(\)", body), (
-        "EX.layout no longer holds mode_instruments() in a local, so the draw set and the "
-        "placement order can be built from two different calls")
-    place = re.search(r"for _, res in ipairs\(([\w.()]+)\) do\s*local row = EX\.row\(holder, res\)",
-                      body)
-    assert place, "EX.layout's row placement loop is gone"
-    assert place.group(1) == "list", (
-        "EX.layout places rows by walking %s instead of the mode's own list, so slot order is "
-        "the canonical order and sorting or any other reordering never reaches the screen"
-        % place.group(1))
-    # THE HIDE PASS WALKS THE HOLDER'S CHILDREN, not any list the mod keeps. EX.prune_houses
-    # REMOVES a delisted house from EX.houses while its COMPONENT stays, so a pass over a list
-    # cannot reach it and it stays visible at its last coordinate. check_layout() runs the
-    # fault; this pins the shape.
-    assert 'keep[EX.ROW .. "_" .. EX.short(res)] = true' in body, (
-        "EX.layout no longer builds the keep set out of COMPONENT NAMES, so the hide pass "
-        "below it has nothing to compare a child's Id() against")
-    hide = re.search(r"for j = 0, n - 1 do(.*?)\n    end", body, re.S)
-    assert hide, (
-        "EX.layout's hide pass no longer enumerates the holder's children. Hiding by walking "
-        "a list the mod keeps cannot reach a row whose instrument was pruned - that row keeps "
-        "the last view's coordinates and draws over whatever the new pass puts there")
-    assert "holder:ChildCount()" in body and "holder:Find(j)" in body, (
-        "the hide pass is not using CA's own child enumeration")
-    assert re.search(r"string\.sub\(id, 1, #EX\.ROW\) == EX\.ROW", hide.group(1)), (
-        "the hide pass does not restrict itself to row components - it will hide the "
-        "holder's other children too")
-    assert "not keep[id]" in hide.group(1) and "SetVisible(false)" in hide.group(1), (
-        "the hide pass no longer hides the children the current view does not keep")
-    assert body.index("for j = 0, n - 1 do") < body.index("local row = EX.row(holder, res)"), (
-        "the hide pass runs AFTER the placement pass, so it hides rows this view just placed")
-
-    for fn, mark in (("EX.layout_held", r"draw\[res\] = true"),
-                     ("EX.apply_tips", r"drawn\[res\] = true")):
-        m = re.search(r"function " + re.escape(fn) + r"\(.*?\n(?:end|local function)", code,
-                      re.S)
-        assert m, "%s is gone" % fn
-        assert re.search(r"ipairs\((?:EX\.mode_instruments\(\)|list)\) do\s+" + mark,
-                         m.group(0)), (
-            "%s no longer builds its draw set from EX.mode_instruments(), so every view is "
-            "treated as drawing every instrument" % fn)
-        # ONLY apply_tips. EX.layout enumerates the holder's children instead (pinned above),
-        # since a pruned house leaves EX.instruments() while its component stays. For
-        # apply_tips the full walk is right: a row it leaves out keeps the last view's
-        # tooltips, and the rows SHARED between views are why the loop exists.
-        if fn == "EX.apply_tips":
-            assert "ipairs(EX.instruments())" in m.group(0), (
-                "%s no longer walks the full instrument list, so the rows this view does not "
-                "draw are never cleared - they keep the previous view's tooltips" % fn)
-    # ...and the Houses view is the ONLY thing the houses branch sees, which is why the trade
-    # view needs no house branch.
-    mi = re.search(r"function EX\.mode_instruments\(\)(.*?)\nend", code, re.S).group(1)
-    assert ("EX.MODE_HOUSES" in mi and "EX.COMMODITIES" in mi
-            and ("EX.houses" in mi or "EX.house_slice()" in mi)), (
-        "EX.mode_instruments no longer splits houses from commodities: %r" % mi)
-    # THE HOUSES BRANCH GOES THROUGH EX.house_slice() rather than truncating: a cut at
-    # EX.MAX_ROWS of an ALPHABETICALLY SORTED list drops every house past it for good, and
-    # there are already 20 Chaos Dwarf houses.
-    assert "EX.house_slice()" in mi, (
-        "the Houses branch no longer calls EX.house_slice(), so it is back to truncating an "
-        "alphabetically sorted list at EX.MAX_ROWS and silently losing every house past it")
-
-    houses_m = re.search(r"elseif houses then(.*?)" + NL + r"            else" + NL, lua, re.S)
-    assert houses_m, (
-        "no 'elseif houses then' branch found before the trade view's 'else' in "
-        "EX.refresh_panel - the row loop shape has changed")
-    hbody = houses_m.group(1)
-
-    # NO HOUSE BRANCH IN THE TRADE VIEW. EX.mode_instruments() never gives it a house, so such
-    # a branch would be unreachable UI code nobody can exercise. This pins its absence.
-    assert "house_delisted" not in lua, (
-        "the trade view has a house branch again. EX.mode_instruments() gives the trade, stats "
-        "and offerings views commodities and layer 2 only, so nothing can reach it - and a "
-        "branch that cannot run is a branch nobody can check.")
-
-    # THE THREE-STATE SEAT (item 1), Houses view only: the trade view has no seat column.
-    for word in ("horde", "held", "LOST"):
-        assert word in hbody, (
-            "the Houses row never draws %r for the seat cell - check_lua_houses proves "
-            "EX.holds_capital returns three states, but nothing draws the third one" % word)
-    assert re.search(r"seat\s*==\s*nil", hbody), (
-        "the seat text has no explicit nil check. 'seat and \"held\" or \"LOST\"' is valid "
-        "Lua that runs with no error and reads a horde (seat == nil, which is falsy) as LOST "
-        "forever - the exact three-into-two collapse the comment on EX.holds_capital warns "
-        "against.")
-
-    # THE DELISTED ROW (item 2). Only one view draws a house, so one branch carries this.
-    for name, body in (("houses", hbody),):
-        assert body.count('"Delisted"') >= 2, (
-            "the %s view's delisted branch does not set both buttons to \"Delisted\" - "
-            "found %d, expected 2 (btn_buy and btn_sell)" % (name, body.count('"Delisted"')))
-        assert "EX.set_off(bb, true)" in body and "EX.set_off(bs, true)" in body, (
-            "the %s view's delisted branch does not disable both buttons - a live-looking "
-            "control that silently refuses is the exact fault this fixes" % name)
-        assert "set_tip(bb," in body and "set_tip(bs," in body, (
-            "the %s view's delisted row carries no tooltip on its buttons - 'disabled not "
-            "hidden, and the tooltip says why' is this file's own standard, from the AI-turn "
-            "gate on the opener button" % name)
-
-    # THE HOUSES FOOTER IS ITS OWN. The trade footer prints "Rent: -Ng" and the world appetite
-    # summary, a warehouse bill shares cannot incur and what cultures want in GOODS, on the one
-    # view that trades neither. The running dividend total belongs where the player looks.
-    fm = re.search(r"\n    elseif houses then(.*?)\n    elseif faction then", code, re.S)
-    assert fm, (
-        "the Houses view has no footer branch of its own - it falls through to the trade "
-        "footer, which advertises warehouse rent on paper that pays none")
-    foot = fm.group(1)
-    assert "EX.dividend_total()" in foot, (
-        "the Houses footer does not print the running dividend total. Spec §5: the dividend "
-        "appears in the panel footer as a running total, and it is otherwise only visible one "
-        "row at a time.")
-    assert "EX.carry_total()" not in foot and "EX.appetite_summary()" not in foot, (
-        "the Houses footer prints the commodity rent bill or the world appetite summary. "
-        "Neither is true of a share: there is nothing to warehouse and no culture wants equity.")
-
-    print("  house row display: three seat states drawn (held/LOST/horde), a delisted row "
-          "disables both buttons with a tooltip, each view draws its own instrument class, "
-          "and the Houses footer carries the dividend total instead of a rent bill")
+    assert body.count("return nil") == 2 and '"/mon_" .. size .. ".png"' in body, (
+        "EX.flag has no nil path for a dead or flagless faction, or no longer names CA's mon_<size>.png. A WRONG "
+        "imagepath draws a blank square and logs nothing, which is worse than the generic icon it replaced")
+    # CA SHIPS THREE SIZES OF EVERY FLAG: 24, 64 and 256. A row's cell takes the first as it is; the card's and the
+    # crest's boxes take the second, drawn down.
+    sizes = {int(n) for n in re.findall(r"EX\.flag\([^,()]*(?:\(\))?, (\d+)\)", code)}
+    assert sizes == {24, 64}, "EX.flag is asked for sizes %s; CA ships 24, 64 and 256" % sorted(sizes)
+    import gen_exchange_ui as U
+    cells = {c.name: (c.w, c.h) for f in (U.build_row, U.build_card, U.build_panel) for c in f().walk()
+             if c.name in ("crest", "rail_crest")}
+    cells["icon"] = [(c.w, c.h) for c in U.build_row().walk() if c.name == "icon"][0]
+    assert cells["icon"] == cells["crest"] == (24, 24), "a row's icon cell is %s, and its flag is 24px" % (cells["icon"],)
+    print("  house flags: mon_24 in a row, mon_64 on a card and the rail, separators normalised")
 
 
 # The stub board check_lua_warehouse() runs the SHIPPED file against. Kept at module level
@@ -22946,75 +21533,6 @@ GOLD = 0
 EX.charge_carry()
 print("charged_empty " .. GOLD)
 """
-
-
-def check_panel_cell_shows():
-    """A set_text to a panel cell is also a SetVisible(true) - so it must be guarded.
-
-    set_text exists to write BOTH states of a two-state button, and the first thing it does is
-    c:SetVisible(true). EX.layout has already hidden every cell the current view does not name.
-    So an unguarded set_text(panel, "x", ...) on a cell that only SOME views carry quietly
-    un-hides it on all the others, at whatever coordinates the last view that owned it left it.
-
-    Nothing errors: EX.layout hides the cell and set_text overrules it a few lines later. The
-    layout harness cannot see this either: it stubs EX.refresh_panel to a no-op, which is where
-    every one of these calls lives.
-
-    A cell named by EVERY panel layout needs no guard - there is no view it could leak onto.
-    """
-    lua = io.open(LUA_SCRIPT, encoding="utf-8").read()
-    code = NL.join(l for l in lua.splitlines() if not l.lstrip().startswith("--"))
-
-    tables = re.findall(r"EX\.PANEL_LAYOUT[A-Z_]* = \{(.*?)\n\}", code, re.S)
-    assert len(tables) >= 6, ("found %d EX.PANEL_LAYOUT* tables, expected the full set - the "
-                              "layout tables have been restructured" % len(tables))
-    named = [set(re.findall(r'\{ "([a-z0-9_]+)"', t)) for t in tables]
-    everywhere = set.intersection(*named)
-
-    # EX.draw_ticket IS ITSELF THE GUARD, so its cells need no second one. It is reached only
-    # from EX.draw_chart - the chart and ledger pages - and its own first two lines hand back
-    # to EX.clear_ticket unless the orders feature is on AND a known instrument is selected.
-    # Every other view never calls it at all, which is the same protection EX.in_layout gives
-    # by hand. Named rather than inferred: an exemption this check cannot see through has to
-    # be a decision somebody wrote down.
-    GATED_BY_CALLER = {"EX.draw_ticket"}
-
-    lines = code.splitlines()
-    bad, fn = [], None
-    for i, line in enumerate(lines):
-        m = re.match(r"function (EX\.[a-z_]+)", line)
-        if m:
-            fn = m.group(1)
-        m = re.search(r'set_text\(panel, "([a-z0-9_]+)"', line)
-        if not m:
-            continue
-        cell = m.group(1)
-        if cell in everywhere or fn in GATED_BY_CALLER:
-            continue
-        # The guard wraps the call, so it is on this line or just above it. Comments are
-        # already stripped from `code`, so "just above" really is adjacent.
-        near = NL.join(lines[max(0, i - 4):i + 1])
-        # ONE GUARD FOR A CLUSTER IS FINE, but only when the cells are genuinely
-        # interchangeable: a guard on btn_amount covers btn_amt_down beside it because the two
-        # are named by exactly the same layouts, so no view can carry one without the other.
-        # A guard on a cell with a DIFFERENT membership is not a guard at all, and the whole
-        # point of this check is that "there is an if above it" is not the test.
-        mine = frozenset(j for j, t in enumerate(named) if cell in t)
-        if any(('EX.in_layout("%s")' % other) in near
-               for other in sorted(set().union(*named))
-               if frozenset(j for j, t in enumerate(named) if other in t) == mine):
-            continue
-        bad.append("%s in %s" % (cell, fn))
-
-    assert not bad, (
-        "set_text(panel, ...) writes %s unguarded, and %s named by only some of the panel "
-        "layouts. set_text calls SetVisible(true), so this shows the cell on every view "
-        "EX.layout just hid it on - guard it with EX.in_layout(), or give every layout the "
-        "cell" % (sorted(set(bad)), "they are" if len(set(bad)) > 1 else "it is"))
-
-    print("  panel cell shows: %d cells in every layout, %d set_text sites, the view-specific "
-          "ones guarded" % (len(everywhere),
-                            len(re.findall(r'set_text\(panel, "', code))))
 
 
 def check_click_first():
@@ -23150,6 +21668,11 @@ def check_lua_hover():
         assert modes, "EX.MODES is gone"
         listed |= {prefix.group(1) + x
                    for x in re.findall(r'"(\w+)"', modes.group(1))}
+    # THE ORDER TICKET'S BUTTONS, a loop over the list the click filter also reads.
+    if re.search(r"for k in pairs\(EX\.TICKET_BTNS\) do EX\.TWO_STATE_CELLS\[k\] = true end", code):
+        tb = re.search(r"EX\.TICKET_BTNS = \{(.*?)\}", code, re.S)
+        assert tb, "EX.TICKET_BTNS is gone but the ticket's loop still runs"
+        listed |= set(re.findall(r"(\w+)\s*=\s*true", tb.group(1)))
     # THE SUB-TAB SLOTS, filled by the same kind of loop over a count.
     if re.search(r"for i = 1, EX\.SUB_SLOTS do EX\.TWO_STATE_CELLS\[EX\.sub_name\(i\)\] = true end",
                  code):
@@ -23190,8 +21713,11 @@ def check_lua_hover():
     tab_prefix = re.search(r'EX\.TAB_PREFIX = "([^"]+)"', code)
     sub_loop = bool(re.search(r'set_text\(panel, EX\.sub_name\(i\),', code))
     sub_prefix = re.search(r'EX\.SUB_PREFIX = "([^"]+)"', code)
+    # AND THE TICKET'S FROM ONE TABLE of words, through say(), which writes with set_text.
+    words = re.search(r"function EX\.draw_ticket\(.*?\n    for name, text in pairs\(\{(.*?)\n    \}\) do say\(", code, re.S)
+    ticket = set(re.findall(r"\b(ord_\w+) = ", words.group(1))) if words else set()
     for cell in sorted(hovering):
-        by_loop = ((tab_loop and tab_prefix and cell.startswith(tab_prefix.group(1)))
+        by_loop = (cell in ticket or (tab_loop and tab_prefix and cell.startswith(tab_prefix.group(1)))
                    or (sub_loop and sub_prefix and cell.startswith(sub_prefix.group(1))))
         assert by_loop or re.findall(r'set_text\([^,]+,\s*"%s"' % cell, code), \
             "%s is never given a label" % cell
@@ -24186,8 +22712,7 @@ def check_shock_source():
     assert m.group(1) == "false", (
         "the located bulletin passes persistent=%s against a transient record - nothing "
         "draws" % m.group(1))
-    assert re.search(r'say\("chart_note", string\.format\("Shaken %.1f steps \(%s\)\.", sh, '
-                     r'EX\.shock_cause\(res, true\)\)\)', code), (
+    assert re.search(r'string\.format\("Shaken %.1f steps \(%s\)\.", sh, EX\.shock_cause\(res, true\)\)', code), (
         "the chart page's note does not print EX.shock_cause(res, true), so the attacker is "
         "named nowhere a player can look back at")
 
